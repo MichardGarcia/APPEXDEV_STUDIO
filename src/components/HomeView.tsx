@@ -19,18 +19,20 @@ import {
   SOLUTIONS_GUIDE,
   TECH_STACK,
 } from '../data/agencyData.ts';
-import type { PageRoute, PlanId } from '../types.ts';
+import type { PageRoute, PlanId, PortfolioProject } from '../types.ts';
 
 interface HomeViewProps {
+  portfolioProjects: PortfolioProject[];
   onNavigate: (route: PageRoute) => void;
   onSelectPlan: (planId: PlanId, target: 'cotizador' | 'get-started') => void;
 }
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
-export function HomeView({ onNavigate, onSelectPlan }: HomeViewProps) {
+export function HomeView({ portfolioProjects, onNavigate, onSelectPlan }: HomeViewProps) {
   const [openFaqId, setOpenFaqId] = useState<string>(FAQ_ITEMS[0]?.id ?? '');
-  const featuredProjects = PORTFOLIO_PROJECTS.slice(0, 3);
+  const sourceProjects = portfolioProjects.length > 0 ? portfolioProjects : PORTFOLIO_PROJECTS;
+  const featuredProjects = sourceProjects.slice(0, 3);
   const previewFaqs = FAQ_ITEMS.slice(0, 4);
 
   return (

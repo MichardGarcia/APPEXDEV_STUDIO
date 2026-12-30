@@ -12,9 +12,10 @@ export type PageRoute =
   | 'terminos'
   | 'admin';
 
-export type PlanId = 'essential' | 'pro' | 'enterprise';
+export type PlanId = string;
 
 export interface PlanDefinition {
+  dbId?: number;
   id: PlanId;
   name: string;
   tagline: string;
@@ -25,13 +26,16 @@ export interface PlanDefinition {
   supportDays: string;
   features: string[];
   idealFor: string;
+  sortOrder?: number;
 }
 
 export interface AddonDefinition {
+  dbId?: number;
   id: string;
   name: string;
   description: string;
   price: number;
+  sortOrder?: number;
 }
 
 export interface ServiceItem {
@@ -54,6 +58,7 @@ export interface SolutionGuideItem {
 }
 
 export interface PortfolioProject {
+  dbId?: number;
   id: string;
   title: string;
   client: string;
@@ -68,6 +73,7 @@ export interface PortfolioProject {
   solution: string;
   stack: string[];
   results: string[];
+  sortOrder?: number;
 }
 
 export interface ProcessStep {

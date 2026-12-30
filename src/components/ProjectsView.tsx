@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, ExternalLink } from 'lucide-react';
-import { BACKGROUND_IMAGES, PORTFOLIO_PROJECTS } from '../data/agencyData.ts';
+import { BACKGROUND_IMAGES } from '../data/agencyData.ts';
 import type { PageRoute, PortfolioProject } from '../types.ts';
 import { Dialog } from './ui/Dialog.tsx';
 
 interface ProjectsViewProps {
+  portfolioProjects: PortfolioProject[];
   onNavigate: (route: PageRoute) => void;
 }
 
@@ -92,14 +93,14 @@ function ProjectMockup({ type }: { type?: PortfolioProject['mockupType'] }) {
   );
 }
 
-export function ProjectsView({ onNavigate }: ProjectsViewProps) {
+export function ProjectsView({ portfolioProjects, onNavigate }: ProjectsViewProps) {
   const [activeCategory, setActiveCategory] = useState<(typeof CATEGORIES)[number]>('Todos');
   const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
 
   const filtered =
     activeCategory === 'Todos'
-      ? PORTFOLIO_PROJECTS
-      : PORTFOLIO_PROJECTS.filter((p) => p.category === activeCategory);
+      ? portfolioProjects
+      : portfolioProjects.filter((p) => p.category === activeCategory);
 
   return (
     <div className="relative">

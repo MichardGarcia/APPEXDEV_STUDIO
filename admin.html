@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel Administrativo — Appex</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div id="adminRoot"></div>
+
+    <!-- Diálogo / Modal del panel -->
+    <div class="modal-overlay" id="adminModalOverlay" role="dialog" aria-modal="true">
+      <div class="modal-box" id="adminModalBox">
+        <div class="modal-head">
+          <div>
+            <h2 id="adminModalTitle"></h2>
+            <p id="adminModalDesc"></p>
+          </div>
+          <button type="button" class="icon-btn" id="adminModalClose" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="modal-body" id="adminModalBody"></div>
+        <div class="modal-foot hidden" id="adminModalFoot"></div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/config.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/admin.js"></script>
+  </body>
+</html>

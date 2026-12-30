@@ -8,15 +8,13 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import {
-  ADDONS,
   BACKGROUND_IMAGES,
   buildWhatsAppUrl,
   LEGAL_PRIVACY_SECTIONS,
   LEGAL_TERMS_SECTIONS,
-  PLANS,
   STUDIO_CONTACT,
 } from '../data/agencyData.ts';
-import type { PageRoute, PlanId } from '../types.ts';
+import type { AddonDefinition, PageRoute, PlanDefinition, PlanId } from '../types.ts';
 import { Dialog } from './ui/Dialog.tsx';
 
 export function ContactView() {
@@ -255,9 +253,13 @@ export function ContactView() {
 }
 
 export function GetStartedView({
+  plans,
+  addons: availableAddons,
   initialPlanId,
   onNavigate,
 }: {
+  plans: PlanDefinition[];
+  addons: AddonDefinition[];
   initialPlanId: PlanId;
   onNavigate: (route: PageRoute) => void;
 }) {
@@ -276,8 +278,8 @@ export function GetStartedView({
   const [errorMsg, setErrorMsg] = useState('');
   const [successId, setSuccessId] = useState<number | null>(null);
 
-  const plan = PLANS.find((p) => p.id === planId) ?? PLANS[1]!;
-  const chosenAddons = ADDONS.filter((a) => addons.includes(a.id));
+  const plan = plans.find((p) => p.id === planId) ?? plans[1] ?? plans[0]!;
+  const chosenAddons = availableAddons.filter((a) => addons.includes(a.id));
   const total = plan.projectPrice + chosenAddons.reduce((s, a) => s + a.price, 0);
 
   const toggleAddon = (id: string) =>
@@ -362,7 +364,7 @@ export function GetStartedView({
                   Selecciona tu plan
                 </h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                  {PLANS.map((p) => {
+                  {plans.map((p) => {
                     const active = p.id === planId;
                     return (
                       <button
@@ -393,7 +395,7 @@ export function GetStartedView({
                   Módulos adicionales (opcional)
                 </h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {ADDONS.map((a) => {
+                  {availableAddons.map((a) => {
                     const checked = addons.includes(a.id);
                     return (
                       <button

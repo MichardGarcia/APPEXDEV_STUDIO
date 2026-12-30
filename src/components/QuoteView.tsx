@@ -8,19 +8,19 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  ADDONS,
   BACKGROUND_IMAGES,
   buildWhatsAppUrl,
-  PLANS,
 } from '../data/agencyData.ts';
-import type { PlanId } from '../types.ts';
+import type { AddonDefinition, PlanDefinition, PlanId } from '../types.ts';
 import { Dialog } from './ui/Dialog.tsx';
 
 interface QuoteViewProps {
+  plans: PlanDefinition[];
+  addons: AddonDefinition[];
   initialPlanId: PlanId;
 }
 
-export function QuoteView({ initialPlanId }: QuoteViewProps) {
+export function QuoteView({ plans, addons, initialPlanId }: QuoteViewProps) {
   const [selectedPlanId, setSelectedPlanId] = useState<PlanId>(initialPlanId);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [isExpress, setIsExpress] = useState(false);
@@ -42,13 +42,13 @@ export function QuoteView({ initialPlanId }: QuoteViewProps) {
   const [copied, setCopied] = useState(false);
 
   const selectedPlan = useMemo(
-    () => PLANS.find((p) => p.id === selectedPlanId) ?? PLANS[1]!,
-    [selectedPlanId],
+    () => plans.find((p) => p.id === selectedPlanId) ?? plans[1] ?? plans[0]!,
+    [plans, selectedPlanId],
   );
 
   const addonObjects = useMemo(
-    () => ADDONS.filter((a) => selectedAddons.includes(a.id)),
-    [selectedAddons],
+    () => addons.filter((a) => selectedAddons.includes(a.id)),
+    [addons, selectedAddons],
   );
 
   const subtotal = useMemo(
@@ -179,7 +179,7 @@ export function QuoteView({ initialPlanId }: QuoteViewProps) {
               </div>
 
               <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                {PLANS.map((plan) => {
+                {plans.map((plan) => {
                   const active = selectedPlanId === plan.id;
                   return (
                     <button
@@ -226,7 +226,7 @@ export function QuoteView({ initialPlanId }: QuoteViewProps) {
               </div>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                {ADDONS.map((addon) => {
+                {addons.map((addon) => {
                   const checked = selectedAddons.includes(addon.id);
                   return (
                     <button

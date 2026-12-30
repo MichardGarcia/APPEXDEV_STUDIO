@@ -110,3 +110,50 @@ export const paymentsRelations = relations(payments, ({ one }) => ({
     references: [clients.id],
   }),
 }));
+
+export const portfolioItems = pgTable('portfolio_items', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  title: text('title').notNull(),
+  client: text('client').notNull().default(''),
+  category: text('category').notNull().default('Sitio Corporativo'),
+  year: text('year').notNull().default('2026'),
+  highlightMetric: text('highlight_metric').notNull().default(''),
+  secondaryMetric: text('secondary_metric').notNull().default(''),
+  imageUrl: text('image_url').notNull().default(''),
+  mockupType: text('mockup_type').notNull().default(''),
+  summary: text('summary').notNull().default(''),
+  challenge: text('challenge').notNull().default(''),
+  solution: text('solution').notNull().default(''),
+  stack: text('stack').notNull().default(''),
+  results: text('results').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const agencyPlans = pgTable('agency_plans', {
+  id: serial('id').primaryKey(),
+  planKey: text('plan_key').notNull().unique(),
+  name: text('name').notNull(),
+  tagline: text('tagline').notNull().default(''),
+  projectPrice: integer('project_price').notNull().default(60),
+  monthlyPrice: integer('monthly_price').notNull().default(12),
+  featured: boolean('featured').notNull().default(false),
+  deliveryDays: text('delivery_days').notNull().default('10 – 15 días'),
+  supportDays: text('support_days').notNull().default('15 días de soporte incluido'),
+  idealFor: text('ideal_for').notNull().default(''),
+  features: text('features').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(0),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const agencyAddons = pgTable('agency_addons', {
+  id: serial('id').primaryKey(),
+  addonKey: text('addon_key').notNull().unique(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  price: integer('price').notNull().default(15),
+  sortOrder: integer('sort_order').notNull().default(0),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});

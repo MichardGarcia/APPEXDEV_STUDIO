@@ -1,6 +1,15 @@
-import { and, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from './index.ts';
-import { clients, leads, payments, projects, users } from './schema.ts';
+import {
+  agencyAddons,
+  agencyPlans,
+  clients,
+  leads,
+  payments,
+  portfolioItems,
+  projects,
+  users,
+} from './schema.ts';
 
 export class AgencyDbError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -969,5 +978,330 @@ export async function seedSampleAgencyData(ownerUid: string) {
   } catch (error) {
     console.error('Database error in seedSampleAgencyData:', error);
     throw new AgencyDbError('No se pudieron cargar los datos de ejemplo.', { cause: error });
+  }
+}
+
+// ---------- Public & Editable Catalog (Portfolio Projects, Plans, Add-ons) ----------
+
+export interface PortfolioItemInput {
+  title: string;
+  client?: string;
+  category?: string;
+  year?: string;
+  highlightMetric?: string;
+  secondaryMetric?: string;
+  imageUrl?: string;
+  mockupType?: string;
+  summary?: string;
+  challenge?: string;
+  solution?: string;
+  stack?: string[];
+  results?: string[];
+  sortOrder?: number;
+}
+
+export interface AgencyPlanInput {
+  name: string;
+  tagline?: string;
+  projectPrice: number;
+  monthlyPrice: number;
+  featured?: boolean;
+  deliveryDays?: string;
+  supportDays?: string;
+  idealFor?: string;
+  features?: string[];
+  sortOrder?: number;
+}
+
+export interface AgencyAddonInput {
+  name: string;
+  description?: string;
+  price: number;
+  sortOrder?: number;
+}
+
+function slugify(value: string): string {
+  const base = value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return `${base || 'item'}-${Date.now().toString(36)}`;
+}
+
+function splitLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function mapPortfolioRow(row: typeof portfolioItems.$inferSelect) {
+  return {
+    dbId: row.id,
+    id: row.slug,
+    title: row.title,
+    client: row.client,
+    category: row.category as
+      | 'E-Commerce'
+      | 'Sitio Corporativo'
+      | 'Landing Page'
+      | 'Plataforma & Cloud',
+    year: row.year,
+    highlightMetric: row.highlightMetric,
+    secondaryMetric: row.secondaryMetric,
+    imageUrl: row.imageUrl || undefined,
+    mockupType: (row.mockupType || undefined) as 'saas' | 'metrics' | 'editorial' | undefined,
+    summary: row.summary,
+    challenge: row.challenge,
+    solution: row.solution,
+    stack: splitLines(row.stack),
+    results: splitLines(row.results),
+    sortOrder: row.sortOrder,
+  };
+}
+
+function mapPlanRow(row: typeof agencyPlans.$inferSelect) {
+  return {
+    dbId: row.id,
+    id: row.planKey,
+    name: row.name,
+    tagline: row.tagline,
+    projectPrice: row.projectPrice,
+    monthlyPrice: row.monthlyPrice,
+    featured: row.featured,
+    deliveryDays: row.deliveryDays,
+    supportDays: row.supportDays,
+    idealFor: row.idealFor,
+    features: splitLines(row.features),
+    sortOrder: row.sortOrder,
+  };
+}
+
+function mapAddonRow(row: typeof agencyAddons.$inferSelect) {
+  return {
+    dbId: row.id,
+    id: row.addonKey,
+    name: row.name,
+    description: row.description,
+    price: row.price,
+    sortOrder: row.sortOrder,
+  };
+}
+
+export async function getPublicCatalog() {
+  try {
+    const [pRows, planRows, addonRows] = await Promise.all([
+      db
+        .select()
+        .from(portfolioItems)
+        .orderBy(asc(portfolioItems.sortOrder), desc(portfolioItems.createdAt)),
+      db
+        .select()
+        .from(agencyPlans)
+        .orderBy(asc(agencyPlans.sortOrder), asc(agencyPlans.id)),
+      db
+        .select()
+        .from(agencyAddons)
+        .orderBy(asc(agencyAddons.sortOrder), asc(agencyAddons.id)),
+    ]);
+
+    return {
+      projects: pRows.map(mapPortfolioRow),
+      plans: planRows.map(mapPlanRow),
+      addons: addonRows.map(mapAddonRow),
+    };
+  } catch (error) {
+    console.error('Database error in getPublicCatalog:', error);
+    throw new AgencyDbError('No se pudo cargar el catálogo público.', { cause: error });
+  }
+}
+
+export async function createPortfolioItem(input: PortfolioItemInput) {
+  try {
+    const [row] = await db
+      .insert(portfolioItems)
+      .values({
+        slug: slugify(input.title),
+        title: input.title.trim(),
+        client: (input.client ?? '').trim(),
+        category: input.category ?? 'Sitio Corporativo',
+        year: (input.year ?? String(new Date().getFullYear())).trim(),
+        highlightMetric: (input.highlightMetric ?? '').trim(),
+        secondaryMetric: (input.secondaryMetric ?? '').trim(),
+        imageUrl: (input.imageUrl ?? '').trim(),
+        mockupType: (input.mockupType ?? '').trim(),
+        summary: (input.summary ?? '').trim(),
+        challenge: (input.challenge ?? '').trim(),
+        solution: (input.solution ?? '').trim(),
+        stack: (input.stack ?? []).map((s) => s.trim()).filter(Boolean).join('\n'),
+        results: (input.results ?? []).map((s) => s.trim()).filter(Boolean).join('\n'),
+        sortOrder: Number.isFinite(input.sortOrder) ? Math.round(input.sortOrder ?? 0) : 10,
+      })
+      .returning();
+    return mapPortfolioRow(row);
+  } catch (error) {
+    console.error('Database error in createPortfolioItem:', error);
+    throw new AgencyDbError('No se pudo crear el proyecto del portafolio.', { cause: error });
+  }
+}
+
+export async function updatePortfolioItem(id: number, input: Partial<PortfolioItemInput>) {
+  try {
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (input.title !== undefined) updates['title'] = input.title.trim();
+    if (input.client !== undefined) updates['client'] = input.client.trim();
+    if (input.category !== undefined) updates['category'] = input.category;
+    if (input.year !== undefined) updates['year'] = input.year.trim();
+    if (input.highlightMetric !== undefined) updates['highlightMetric'] = input.highlightMetric.trim();
+    if (input.secondaryMetric !== undefined) updates['secondaryMetric'] = input.secondaryMetric.trim();
+    if (input.imageUrl !== undefined) updates['imageUrl'] = input.imageUrl.trim();
+    if (input.mockupType !== undefined) updates['mockupType'] = input.mockupType.trim();
+    if (input.summary !== undefined) updates['summary'] = input.summary.trim();
+    if (input.challenge !== undefined) updates['challenge'] = input.challenge.trim();
+    if (input.solution !== undefined) updates['solution'] = input.solution.trim();
+    if (input.stack !== undefined)
+      updates['stack'] = input.stack.map((s) => s.trim()).filter(Boolean).join('\n');
+    if (input.results !== undefined)
+      updates['results'] = input.results.map((s) => s.trim()).filter(Boolean).join('\n');
+    if (input.sortOrder !== undefined) updates['sortOrder'] = Math.round(input.sortOrder);
+
+    const [row] = await db
+      .update(portfolioItems)
+      .set(updates)
+      .where(eq(portfolioItems.id, id))
+      .returning();
+    return row ? mapPortfolioRow(row) : null;
+  } catch (error) {
+    console.error('Database error in updatePortfolioItem:', error);
+    throw new AgencyDbError('No se pudo actualizar el proyecto del portafolio.', { cause: error });
+  }
+}
+
+export async function deletePortfolioItem(id: number) {
+  try {
+    const [deleted] = await db
+      .delete(portfolioItems)
+      .where(eq(portfolioItems.id, id))
+      .returning();
+    return deleted ?? null;
+  } catch (error) {
+    console.error('Database error in deletePortfolioItem:', error);
+    throw new AgencyDbError('No se pudo eliminar el proyecto del portafolio.', { cause: error });
+  }
+}
+
+export async function createAgencyPlan(input: AgencyPlanInput) {
+  try {
+    const [row] = await db
+      .insert(agencyPlans)
+      .values({
+        planKey: slugify(input.name),
+        name: input.name.trim(),
+        tagline: (input.tagline ?? '').trim(),
+        projectPrice: Math.max(0, Math.round(input.projectPrice)),
+        monthlyPrice: Math.max(0, Math.round(input.monthlyPrice)),
+        featured: Boolean(input.featured),
+        deliveryDays: (input.deliveryDays ?? '10 – 15 días').trim(),
+        supportDays: (input.supportDays ?? '15 días de soporte incluido').trim(),
+        idealFor: (input.idealFor ?? '').trim(),
+        features: (input.features ?? []).map((f) => f.trim()).filter(Boolean).join('\n'),
+        sortOrder: Number.isFinite(input.sortOrder) ? Math.round(input.sortOrder ?? 10) : 10,
+      })
+      .returning();
+    return mapPlanRow(row);
+  } catch (error) {
+    console.error('Database error in createAgencyPlan:', error);
+    throw new AgencyDbError('No se pudo crear el plan.', { cause: error });
+  }
+}
+
+export async function updateAgencyPlan(id: number, input: Partial<AgencyPlanInput>) {
+  try {
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (input.name !== undefined) updates['name'] = input.name.trim();
+    if (input.tagline !== undefined) updates['tagline'] = input.tagline.trim();
+    if (input.projectPrice !== undefined)
+      updates['projectPrice'] = Math.max(0, Math.round(input.projectPrice));
+    if (input.monthlyPrice !== undefined)
+      updates['monthlyPrice'] = Math.max(0, Math.round(input.monthlyPrice));
+    if (input.featured !== undefined) updates['featured'] = Boolean(input.featured);
+    if (input.deliveryDays !== undefined) updates['deliveryDays'] = input.deliveryDays.trim();
+    if (input.supportDays !== undefined) updates['supportDays'] = input.supportDays.trim();
+    if (input.idealFor !== undefined) updates['idealFor'] = input.idealFor.trim();
+    if (input.features !== undefined)
+      updates['features'] = input.features.map((f) => f.trim()).filter(Boolean).join('\n');
+    if (input.sortOrder !== undefined) updates['sortOrder'] = Math.round(input.sortOrder);
+
+    const [row] = await db
+      .update(agencyPlans)
+      .set(updates)
+      .where(eq(agencyPlans.id, id))
+      .returning();
+    return row ? mapPlanRow(row) : null;
+  } catch (error) {
+    console.error('Database error in updateAgencyPlan:', error);
+    throw new AgencyDbError('No se pudo actualizar el plan.', { cause: error });
+  }
+}
+
+export async function deleteAgencyPlan(id: number) {
+  try {
+    const [deleted] = await db.delete(agencyPlans).where(eq(agencyPlans.id, id)).returning();
+    return deleted ?? null;
+  } catch (error) {
+    console.error('Database error in deleteAgencyPlan:', error);
+    throw new AgencyDbError('No se pudo eliminar el plan.', { cause: error });
+  }
+}
+
+export async function createAgencyAddon(input: AgencyAddonInput) {
+  try {
+    const [row] = await db
+      .insert(agencyAddons)
+      .values({
+        addonKey: slugify(input.name),
+        name: input.name.trim(),
+        description: (input.description ?? '').trim(),
+        price: Math.max(0, Math.round(input.price)),
+        sortOrder: Number.isFinite(input.sortOrder) ? Math.round(input.sortOrder ?? 10) : 10,
+      })
+      .returning();
+    return mapAddonRow(row);
+  } catch (error) {
+    console.error('Database error in createAgencyAddon:', error);
+    throw new AgencyDbError('No se pudo crear el complemento.', { cause: error });
+  }
+}
+
+export async function updateAgencyAddon(id: number, input: Partial<AgencyAddonInput>) {
+  try {
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (input.name !== undefined) updates['name'] = input.name.trim();
+    if (input.description !== undefined) updates['description'] = input.description.trim();
+    if (input.price !== undefined) updates['price'] = Math.max(0, Math.round(input.price));
+    if (input.sortOrder !== undefined) updates['sortOrder'] = Math.round(input.sortOrder);
+
+    const [row] = await db
+      .update(agencyAddons)
+      .set(updates)
+      .where(eq(agencyAddons.id, id))
+      .returning();
+    return row ? mapAddonRow(row) : null;
+  } catch (error) {
+    console.error('Database error in updateAgencyAddon:', error);
+    throw new AgencyDbError('No se pudo actualizar el complemento.', { cause: error });
+  }
+}
+
+export async function deleteAgencyAddon(id: number) {
+  try {
+    const [deleted] = await db.delete(agencyAddons).where(eq(agencyAddons.id, id)).returning();
+    return deleted ?? null;
+  } catch (error) {
+    console.error('Database error in deleteAgencyAddon:', error);
+    throw new AgencyDbError('No se pudo eliminar el complemento.', { cause: error });
   }
 }

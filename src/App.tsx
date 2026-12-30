@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { ContactView, GetStartedView, LegalView } from './components/ContactViews.tsx';
@@ -10,7 +10,14 @@ import { FaqView, ProcessView } from './components/ProcessFaqViews.tsx';
 import { ProjectsView } from './components/ProjectsView.tsx';
 import { QuoteView } from './components/QuoteView.tsx';
 import { ServicesView } from './components/ServicesView.tsx';
-import type { PageRoute, PlanId } from './types.ts';
+import { ADDONS, PLANS, PORTFOLIO_PROJECTS } from './data/agencyData.ts';
+import type {
+  AddonDefinition,
+  PageRoute,
+  PlanDefinition,
+  PlanId,
+  PortfolioProject,
+} from './types.ts';
 
 const VALID_ROUTES = new Set<PageRoute>([
   'inicio',
@@ -35,6 +42,37 @@ function readRouteFromHash(): PageRoute {
 export default function App() {
   const [route, setRoute] = useState<PageRoute>(() => readRouteFromHash());
   const [preselectedPlan, setPreselectedPlan] = useState<PlanId>('pro');
+
+  const [portfolioProjects, setPortfolioProjects] = useState<PortfolioProject[]>(PORTFOLIO_PROJECTS);
+  const [plans, setPlans] = useState<PlanDefinition[]>(PLANS);
+  const [addons, setAddons] = useState<AddonDefinition[]>(ADDONS);
+
+  const fetchCatalog = useCallback(async () => {
+    try {
+      const res = await fetch('/api/public/catalog');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        projects?: PortfolioProject[];
+        plans?: PlanDefinition[];
+        addons?: AddonDefinition[];
+      };
+      if (Array.isArray(data.projects) && data.projects.length > 0) {
+        setPortfolioProjects(data.projects);
+      }
+      if (Array.isArray(data.plans) && data.plans.length > 0) {
+        setPlans(data.plans);
+      }
+      if (Array.isArray(data.addons) && data.addons.length > 0) {
+        setAddons(data.addons);
+      }
+    } catch {
+      // Keeps static fallback defaults if API is unavailable (e.g. static preview)
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchCatalog();
+  }, [fetchCatalog]);
 
   useEffect(() => {
     const onHashChange = () => setRoute(readRouteFromHash());
@@ -71,23 +109,48 @@ export default function App() {
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             >
               {route === 'inicio' && (
-                <HomeView onNavigate={navigate} onSelectPlan={handleSelectPlan} />
+                <HomeView
+                  portfolioProjects={portfolioProjects}
+                  onNavigate={navigate}
+                  onSelectPlan={handleSelectPlan}
+                />
               )}
               {route === 'servicios' && <ServicesView onNavigate={navigate} />}
               {route === 'planes' && (
-                <PlansView onSelectPlan={handleSelectPlan} onNavigate={navigate} />
+                <PlansView
+                  plans={plans}
+                  addons={addons}
+                  onSelectPlan={handleSelectPlan}
+                  onNavigate={navigate}
+                />
               )}
-              {route === 'cotizador' && <QuoteView initialPlanId={preselectedPlan} />}
-              {route === 'proyectos' && <ProjectsView onNavigate={navigate} />}
+              {route === 'cotizador' && (
+                <QuoteView plans={plans} addons={addons} initialPlanId={preselectedPlan} />
+              )}
+              {route === 'proyectos' && (
+                <ProjectsView portfolioProjects={portfolioProjects} onNavigate={navigate} />
+              )}
               {route === 'proceso' && <ProcessView onNavigate={navigate} />}
               {route === 'faq' && <FaqView onNavigate={navigate} />}
               {route === 'contacto' && <ContactView />}
               {route === 'get-started' && (
-                <GetStartedView initialPlanId={preselectedPlan} onNavigate={navigate} />
+                <GetStartedView
+                  plans={plans}
+                  addons={addons}
+                  initialPlanId={preselectedPlan}
+                  onNavigate={navigate}
+                />
               )}
               {route === 'privacidad' && <LegalView type="privacidad" />}
               {route === 'terminos' && <LegalView type="terminos" />}
-              {route === 'admin' && <AdminDashboard />}
+              {route === 'admin' && (
+                <AdminDashboard
+                  portfolioProjects={portfolioProjects}
+                  plans={plans}
+                  addons={addons}
+                  onCatalogUpdated={fetchCatalog}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
         </main>

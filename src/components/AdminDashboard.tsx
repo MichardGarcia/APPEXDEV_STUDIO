@@ -14,6 +14,7 @@ import {
   CreditCard,
   Database,
   FolderKanban,
+  Image as ImageIcon,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -23,6 +24,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Tag,
   Trash2,
   UserPlus,
   Users,
@@ -30,6 +32,7 @@ import {
 import { auth, authFetch, logOut, signInWithGoogle } from '../lib/firebase.ts';
 import { BACKGROUND_IMAGES } from '../data/agencyData.ts';
 import type {
+  AddonDefinition,
   ClientRecord,
   ClientStatus,
   DashboardSummary,
@@ -38,12 +41,15 @@ import type {
   PaymentMethod,
   PaymentRecord,
   PaymentStatus,
+  PlanDefinition,
+  PortfolioProject,
   ProjectRecord,
   ProjectStatus,
 } from '../types.ts';
+import { CatalogManager } from './CatalogManager.tsx';
 import { ConfirmDialog, Dialog } from './ui/Dialog.tsx';
 
-type AdminTab = 'resumen' | 'leads' | 'clientes' | 'proyectos' | 'pagos';
+type AdminTab = 'resumen' | 'leads' | 'clientes' | 'proyectos' | 'pagos' | 'portafolio' | 'planes';
 
 const LEAD_STATUSES: LeadStatus[] = ['Nueva', 'Contactada', 'Convertida', 'Archivada'];
 const CLIENT_STATUSES: ClientStatus[] = ['Prospecto', 'Activo', 'En pausa', 'Cerrado'];
@@ -94,7 +100,19 @@ function toWaUrl(phone: string, text: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
-export function AdminDashboard() {
+interface AdminDashboardProps {
+  portfolioProjects: PortfolioProject[];
+  plans: PlanDefinition[];
+  addons: AddonDefinition[];
+  onCatalogUpdated: () => Promise<void>;
+}
+
+export function AdminDashboard({
+  portfolioProjects,
+  plans,
+  addons,
+  onCatalogUpdated,
+}: AdminDashboardProps) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -610,6 +628,8 @@ export function AdminDashboard() {
     { id: 'clientes', label: 'Clientes', icon: Users, count: clients.length },
     { id: 'proyectos', label: 'Proyectos', icon: FolderKanban, count: projects.length },
     { id: 'pagos', label: 'Pagos', icon: CreditCard, count: payments.length },
+    { id: 'portafolio', label: 'Portafolio', icon: ImageIcon, count: portfolioProjects.length },
+    { id: 'planes', label: 'Planes & Precios', icon: Tag, count: plans.length },
   ];
 
   const isEmptyWorkspace =
@@ -1372,6 +1392,19 @@ export function AdminDashboard() {
                 </table>
               </div>
             </div>
+          )}
+
+          {/* TAB: PORTAFOLIO & PLANES (Catálogo público editable) */}
+          {(tab === 'portafolio' || tab === 'planes') && (
+            <CatalogManager
+              mode={tab}
+              portfolioProjects={portfolioProjects}
+              plans={plans}
+              addons={addons}
+              onCatalogUpdated={onCatalogUpdated}
+              onError={setErrorBanner}
+              onSuccess={showToast}
+            />
           )}
         </main>
       </div>

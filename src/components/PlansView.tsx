@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ArrowRight, Check, Minus } from 'lucide-react';
-import { ADDONS, BACKGROUND_IMAGES, PLANS } from '../data/agencyData.ts';
-import type { PageRoute, PlanId } from '../types.ts';
+import { BACKGROUND_IMAGES } from '../data/agencyData.ts';
+import type { AddonDefinition, PageRoute, PlanDefinition, PlanId } from '../types.ts';
 
 interface PlansViewProps {
+  plans: PlanDefinition[];
+  addons: AddonDefinition[];
   onSelectPlan: (planId: PlanId, target: 'cotizador' | 'get-started') => void;
   onNavigate: (route: PageRoute) => void;
 }
@@ -24,7 +26,7 @@ const COMPARISON_ROWS: Array<{
   { label: 'Soporte post-entrega', essential: '15 días', pro: '30 días', enterprise: 'Continuo' },
 ];
 
-export function PlansView({ onSelectPlan, onNavigate }: PlansViewProps) {
+export function PlansView({ plans, addons, onSelectPlan, onNavigate }: PlansViewProps) {
   const [billing, setBilling] = useState<'project' | 'monthly'>('project');
 
   return (
@@ -80,7 +82,7 @@ export function PlansView({ onSelectPlan, onNavigate }: PlansViewProps) {
       {/* Plans Grid */}
       <section className="mx-auto max-w-7xl px-5 pb-20 sm:px-8">
         <div className="grid gap-6 lg:grid-cols-3">
-          {PLANS.map((plan) => {
+          {plans.map((plan) => {
             const price = billing === 'project' ? plan.projectPrice : plan.monthlyPrice;
             const unit = billing === 'project' ? '/ proyecto' : '/ mes';
 
@@ -165,7 +167,7 @@ export function PlansView({ onSelectPlan, onNavigate }: PlansViewProps) {
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {ADDONS.map((addon) => (
+            {addons.map((addon) => (
               <div
                 key={addon.id}
                 className="flex flex-col rounded-xl border border-white/10 bg-[#0B1220] p-5"
