@@ -1,0 +1,6 @@
+{
+  "name": "Appex Studio",
+  "description": "Agencia de desarrollo de software y plataformas web a medida con cotizador interactivo y panel de gestión en tiempo real.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

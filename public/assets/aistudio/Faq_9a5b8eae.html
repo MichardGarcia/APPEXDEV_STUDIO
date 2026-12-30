@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Preguntas Frecuentes — APPEX STUDIO</title>
+    
+    <!-- Fuentes tipográficas de Google Fonts (Inter) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Estilos generales de la interfaz y componentes -->
+    <style>
+        /* Variables globales CSS para mantener consistencia de colores y temas */
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #08080a;
+            --bg-card: rgba(18, 18, 22, 0.65);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-hover: rgba(41, 151, 255, 0.4);
+            --text-primary: #f5f5f7;
+            --text-secondary: #86868b;
+            --text-muted: #6e6e73;
+            
+            --accent-blue-bright: #2997ff;
+            --accent-blue-deep: #0071e3;
+            --accent-blue-glow: rgba(41, 151, 255, 0.25);
+            
+            --max-width: 1000px;
+            --transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* Reset general de márgenes y tipografía */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.5;
+        }
+
+        /* Estilos para las orbes luminosas de fondo (Ambient Glow) */
+        .ambient-glow-container {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 1400px;
+            height: 900px;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(140px);
+            opacity: 0.22;
+            animation: orbFloat 12s infinite alternate ease-in-out;
+        }
+
+        .orb-1 {
+            top: -100px;
+            right: 20%;
+            width: 550px;
+            height: 550px;
+            background: var(--accent-blue-bright);
+        }
+
+        .orb-2 {
+            top: 350px;
+            left: 10%;
+            width: 480px;
+            height: 480px;
+            background: var(--accent-blue-deep);
+            animation-delay: -5s;
+        }
+
+        @keyframes orbFloat {
+            0% { transform: translateY(0) scale(1) rotate(0deg); }
+            100% { transform: translateY(40px) scale(1.08) rotate(10deg); }
+        }
+
+        /* Estilos de la Barra de Navegación */
+        nav {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: saturate(180%) blur(25px);
+            -webkit-backdrop-filter: saturate(180%) blur(25px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            transition: var(--transition);
+        }
+
+        nav.scrolled {
+            background: rgba(8, 8, 10, 0.85);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+            border-bottom: 1px solid rgba(41, 151, 255, 0.25);
+        }
+
+        .nav-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+        }
+
+        .brand-logo {
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            color: #ffffff;
+            text-decoration: none;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            z-index: 1001;
+        }
+
+        .brand-logo span {
+            color: var(--accent-blue-bright);
+            font-weight: 700;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2.2rem;
+            align-items: center;
+            list-style: none;
+        }
+
+        .nav-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.85rem;
+            font-weight: 400;
+            transition: var(--transition);
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: var(--text-primary);
+        }
+
+        .btn-nav {
+            padding: 0.45rem 1.1rem;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            transition: var(--transition);
+        }
+
+        .btn-nav:hover {
+            background: var(--text-primary);
+            color: #000000 !important;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        .mobile-toggle {
+            display: none;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 1001;
+            padding: 0.2rem;
+            transition: var(--transition);
+        }
+
+        /* Encabezado Principal */
+        .faq-header {
+            position: relative;
+            padding: 11.5rem 2rem 3rem;
+            max-width: 800px;
+            margin: 0 auto;
+            text-align: center;
+            z-index: 1;
+        }
+
+        .faq-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.45rem 1.2rem;
+            border-radius: 99px;
+            background: rgba(41, 151, 255, 0.08);
+            border: 1px solid rgba(41, 151, 255, 0.25);
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: var(--accent-blue-bright);
+            margin-bottom: 1.8rem;
+            backdrop-filter: blur(10px);
+        }
+
+        .faq-header h1 {
+            font-size: clamp(2.2rem, 5.5vw, 4.2rem);
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            line-height: 1.1;
+            margin-bottom: 1.2rem;
+            background: linear-gradient(180deg, #FFFFFF 0%, #9999A1 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .faq-header p {
+            font-size: clamp(1rem, 1.8vw, 1.2rem);
+            color: var(--text-secondary);
+            margin-bottom: 2.5rem;
+        }
+
+        /* Input de búsqueda interactiva */
+        .search-box {
+            position: relative;
+            max-width: 560px;
+            margin: 0 auto;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 1.1rem 1.5rem 1.1rem 3.2rem;
+            background: rgba(18, 18, 24, 0.7);
+            border: 1px solid var(--border-color);
+            border-radius: 99px;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            outline: none;
+            backdrop-filter: blur(15px);
+            transition: var(--transition);
+        }
+
+        .search-input:focus {
+            border-color: var(--accent-blue-bright);
+            box-shadow: 0 0 25px var(--accent-blue-glow);
+            background: rgba(22, 22, 30, 0.9);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 1.2rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+
+        /* Pestañas de Filtrado por Categorías */
+        .category-tabs {
+            display: flex;
+            justify-content: center;
+            gap: 0.8rem;
+            margin: 3.5rem 0 2.5rem;
+            flex-wrap: wrap;
+            position: relative;
+            z-index: 1;
+        }
+
+        .tab-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 0.6rem 1.4rem;
+            border-radius: 99px;
+            font-size: 0.88rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: var(--transition);
+            backdrop-filter: blur(10px);
+        }
+
+        .tab-btn:hover {
+            border-color: rgba(255, 255, 255, 0.25);
+            color: var(--text-primary);
+        }
+
+        .tab-btn.active {
+            background: var(--accent-blue-bright);
+            color: #ffffff;
+            border-color: var(--accent-blue-bright);
+            box-shadow: 0 0 20px var(--accent-blue-glow);
+        }
+
+        /* Estilos del Acordeón FAQ */
+        .faq-container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 0 2rem 8rem;
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+        }
+
+        .faq-item {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            overflow: hidden;
+            transition: var(--transition);
+            backdrop-filter: blur(15px);
+        }
+
+        .faq-item:hover {
+            border-color: rgba(255, 255, 255, 0.18);
+        }
+
+        .faq-item.active {
+            border-color: var(--border-hover);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 20px rgba(41, 151, 255, 0.08);
+        }
+
+        .faq-question {
+            width: 100%;
+            padding: 1.5rem 1.8rem;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 1.1rem;
+            font-weight: 600;
+            text-align: left;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            gap: 1rem;
+        }
+
+        .faq-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent-blue-bright);
+            transition: transform 0.35s ease, background 0.35s ease;
+            flex-shrink: 0;
+        }
+
+        .faq-item.active .faq-icon {
+            transform: rotate(180deg);
+            background: var(--accent-blue-bright);
+            color: #ffffff;
+        }
+
+        .faq-answer {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s cubic-bezier(0.16, 1, 0.3, 1), padding 0.4s ease;
+            padding: 0 1.8rem;
+            color: var(--text-secondary);
+            font-size: 0.98rem;
+            line-height: 1.7;
+        }
+
+        .faq-item.active .faq-answer {
+            padding: 0 1.8rem 1.6rem;
+            max-height: 400px;
+        }
+
+        /* Estilos de las insignias/logos de las tecnologías integradas */
+        .tech-stack-badges {
+            display: flex;
+            gap: 0.8rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .tech-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.35rem 0.85rem;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .tech-badge svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* Sección de Soporte Directo */
+        .support-card {
+            max-width: var(--max-width);
+            margin: 0 auto 8rem;
+            padding: 0 2rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .support-box {
+            background: linear-gradient(135deg, rgba(18, 18, 24, 0.8) 0%, rgba(8, 8, 12, 0.9) 100%);
+            border: 1px solid rgba(41, 151, 255, 0.25);
+            border-radius: 28px;
+            padding: 3.5rem 2rem;
+            text-align: center;
+            backdrop-filter: blur(20px);
+        }
+
+        .support-box h3 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            margin-bottom: 0.8rem;
+        }
+
+        .support-box p {
+            color: var(--text-secondary);
+            max-width: 500px;
+            margin: 0 auto 2rem;
+            font-size: 0.98rem;
+        }
+
+        .support-email-highlight {
+            color: var(--accent-blue-bright);
+            font-weight: 600;
+        }
+
+        .btn-support {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.9rem 2.2rem;
+            border-radius: 99px;
+            background: var(--accent-blue-bright);
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-weight: 700;
+            text-decoration: none;
+            transition: var(--transition);
+            box-shadow: 0 10px 25px rgba(41, 151, 255, 0.35);
+        }
+
+        .btn-support:hover {
+            background: #0077e6;
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(41, 151, 255, 0.5);
+        }
+
+        /* Estilos del Pie de Página (Footer) */
+        footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--bg-secondary);
+            padding: 4rem 2rem 3rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .footer-container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .footer-top {
+            display: grid;
+            grid-template-columns: 2fr repeat(3, 1fr);
+            gap: 3rem;
+            margin-bottom: 4rem;
+        }
+
+        .footer-brand .brand-logo {
+            margin-bottom: 1rem;
+            font-size: 1.35rem;
+        }
+
+        .footer-brand p {
+            color: var(--text-secondary);
+            font-size: 0.88rem;
+            max-width: 320px;
+            line-height: 1.6;
+            margin-bottom: 1.2rem;
+        }
+
+        /* Iconos de Infraestructura en Footer */
+        .footer-tech-icons {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            color: var(--text-muted);
+        }
+
+        .footer-tech-icons svg {
+            width: 20px;
+            height: 20px;
+            opacity: 0.6;
+            transition: var(--transition);
+        }
+
+        .footer-tech-icons svg:hover {
+            opacity: 1;
+        }
+
+        .footer-col h4 {
+            color: var(--text-primary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 1.2rem;
+        }
+
+        .footer-col ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .footer-col a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.88rem;
+            transition: var(--transition);
+        }
+
+        .footer-col a:hover {
+            color: var(--accent-blue-bright);
+        }
+
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 2rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .back-to-top {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.85rem;
+            transition: var(--transition);
+        }
+
+        .back-to-top:hover {
+            color: var(--accent-blue-bright);
+        }
+
+        /* Ajustes responsivos para pantallas móviles */
+        @media (max-width: 768px) {
+            .mobile-toggle { display: block; }
+
+            .nav-links {
+                position: fixed;
+                top: 0; left: 0;
+                width: 100vw; height: 100vh;
+                background-color: #000000;
+                display: flex;
+                flex-direction: column;
+                justify-content: flex-start;
+                align-items: flex-start;
+                padding: 6rem 2rem 2rem 2.2rem;
+                gap: 1.4rem;
+                opacity: 0;
+                pointer-events: none;
+                transform: translateY(-8px);
+                transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                z-index: 1000;
+                overflow-y: auto;
+            }
+
+            .nav-links.active {
+                opacity: 1;
+                pointer-events: auto;
+                transform: translateY(0);
+            }
+
+            .nav-links li { width: 100%; list-style: none; }
+
+            .nav-links a {
+                color: #ffffff;
+                font-size: 1.85rem;
+                font-weight: 800;
+                letter-spacing: -0.02em;
+                text-decoration: none;
+                display: block;
+                padding: 0.2rem 0;
+            }
+
+            .nav-links a:hover, .nav-links a.active {
+                color: var(--accent-blue-bright);
+            }
+
+            .btn-nav {
+                padding: 0 !important;
+                border-radius: 0 !important;
+                background: none !important;
+                border: none !important;
+                backdrop-filter: none !important;
+                box-shadow: none !important;
+                font-size: 1.85rem !important;
+                font-weight: 800 !important;
+                color: #ffffff !important;
+            }
+
+            .btn-nav:hover {
+                color: var(--accent-blue-bright) !important;
+            }
+
+            .faq-header { padding: 8.5rem 1.2rem 2rem; }
+            .faq-container { padding-left: 1.2rem; padding-right: 1.2rem; }
+            .footer-top { grid-template-columns: 1fr; gap: 2rem; }
+            .footer-bottom { flex-direction: column; gap: 1.2rem; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fondo de esferas brillantes de ambiente -->
+    <div class="ambient-glow-container">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+
+    <!-- Menú de Navegación Principal -->
+    <nav id="mainNav">
+        <div class="nav-container">
+            <a href="index.html" class="brand-logo">
+                APPEX <span>STUDIO</span>
+            </a>
+            
+            <!-- Botón del Menú Hamburguesa para Móvil -->
+            <button class="mobile-toggle" id="mobileToggle" aria-label="Abrir Menú">☰</button>
+
+            <!-- Enlaces de Navegación del Sitio -->
+            <ul class="nav-links" id="navLinks">
+                <li><a href="index.html"class="btn-nav"> inicio</a></li>
+                <li><a href="get-started.html" class="btn-nav">Get Started</a></li>
+                <li><a href="servicios.html">Servicios</a></li>
+                <li><a href="planes.html">Planes & Precios</a></li>
+                <li><a href="cotizador.html">Cotizador en Vivo</a></li>
+                <li><a href="proyectos.html">Proyectos</a></li>
+                <li><a href="proceso.html">Proceso</a></li>
+                <li><a href="faq.html" class="active">FAQ</a></li>
+                <li><a href="contacto.html">Contacto</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Header / Hero con Buscador Integrado -->
+    <header class="faq-header">
+        <div class="faq-badge">Centro de Claridad & Ayuda</div>
+        
+        <h1>Preguntas Frecuentes</h1>
+        <p>Todo lo que necesitas saber sobre nuestro proceso, modalidades de pago, tecnologías e integraciones.</p>
+        
+        <!-- Input para la búsqueda interactiva de preguntas con soporte para Firebase, Formspree y Netlify -->
+        <div class="search-box">
+            <svg class="search-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input type="text" id="faqSearch" class="search-input" placeholder="Buscar duda (ej. Firebase, Netlify, Formspree, tiempo, pagos)...">
+        </div>
+    </header>
+
+    <!-- Botones de Filtrado por Categoría -->
+    <div class="category-tabs">
+        <button class="tab-btn active" data-category="all">Todas</button>
+        <button class="tab-btn" data-category="general">General</button>
+        <button class="tab-btn" data-category="precios">Precios & Pagos</button>
+        <button class="tab-btn" data-category="tecnico">Técnico & Entrega</button>
+        <button class="tab-btn" data-category="soporte">Soporte</button>
+    </div>
+
+    <!-- Contenedor del Acordeón FAQ -->
+    <main class="faq-container" id="faqAccordion">
+
+        <!-- ===== CATEGORÍA: GENERAL ===== -->
+        <article class="faq-item" data-category="general">
+            <button class="faq-question">
+                ¿Cuánto tiempo toma tener mi sitio web listo?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                El tiempo promedio oscila entre 10 y 15 días continuos según el plan seleccionado y la rapidez en la entrega del contenido inicial. En proyectos urgentes disponemos de la modalidad Express.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="general">
+            <button class="faq-question">
+                ¿Qué necesito proveer para iniciar el desarrollo?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Solo requerimos el logotipo de tu marca, el texto básico/información de contacto y las imágenes que desees incluir. Si no posees imágenes, podemos proveer recursos en alta resolución optimizados para el diseño.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="general">
+            <button class="faq-question">
+                ¿Podré actualizar y cambiar los textos o imágenes de mi web yo mismo?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Sí. Estructuramos tu sitio de forma limpia para que sea sencillo realizar cambios. Además, te brindamos soporte para guiarte en el proceso de mantenimiento o actualizaciones futuras.
+            </div>
+        </article>
+
+        <!-- ===== CATEGORÍA: PRECIOS & PAGOS ===== -->
+        <article class="faq-item" data-category="precios">
+            <button class="faq-question">
+                ¿Cuáles son las modalidades de pago aceptadas?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Aceptamos transferencias bancarias locales, Binance Pay, PayPal y pagos con tarjeta mediante pasarelas digitales. Manejamos un esquema de 50% de anticipo al iniciar y 50% al finalizar contra entrega.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="precios">
+            <button class="faq-question">
+                ¿Existen costos ocultos o renovaciones sorpresivas?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                No. Todos nuestros presupuestos y precios reflejados en el Cotizador en Vivo son finales. Los únicos costos recurrentes anuales fuera de nuestro desarrollo corresponden a la renovación de tu dominio web (aprox. $10 - $15/año).
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="precios">
+            <button class="faq-question">
+                ¿Qué pasa si mi proyecto requiere funciones especiales que no están en los planes?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Puedes usar nuestro Cotizador en Vivo para añadir módulos personalizados o escribirnos directamente a appexdeveloperstudio@gmail.com detallando tu idea para formular un presupuesto exacto a tu medida.
+            </div>
+        </article>
+
+        <!-- ===== CATEGORÍA: TÉCNICO & ENTREGA ===== -->
+        <article class="faq-item" data-category="tecnico">
+            <button class="faq-question">
+                ¿Qué infraestructura y servicios de backend utilizan para mi sitio web?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Trabajamos con tecnologías de vanguardia en la nube para garantizar máxima velocidad y seguridad en cada proyecto:
+                <div class="tech-stack-badges">
+                    <span class="tech-badge">
+                        <!-- Logo Firebase SVG -->
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M3.89 15.672L6.255 2.232a.835.835 0 011.53-.298l2.584 4.887-10.48 8.851z" fill="#FFC107"/><path d="M13.51 11.235l2.42-2.583a.835.835 0 011.433.376l2.748 11.758-6.601-9.551z" fill="#FF3D00"/><path d="M3.89 15.672l8.84 5.2a1.67 1.67 0 001.54 0l5.84-3.44-3.6-12.2a.835.835 0 00-1.52-.27l-2.6 4.92-2.59-4.89a.835.835 0 00-1.53.3l-2.38 13.38z" fill="#DD2C00"/><path d="M12.73 20.872a1.67 1.67 0 01-1.54 0L2.35 15.58a.835.835 0 01-.15-1.28L12.73 20.87z" fill="#FFCA28"/></svg>
+                        Firebase (Appex ID & BD)
+                    </span>
+                    <span class="tech-badge">
+                        <!-- Logo Formspree SVG -->
+                        <svg viewBox="0 0 24 24" fill="currentColor" style="color: #E51010;"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                        Formspree (Formularios)
+                    </span>
+                    <span class="tech-badge">
+                        <!-- Logo Netlify SVG -->
+                        <svg viewBox="0 0 24 24" fill="#00C7B7"><path d="M6.35 13.25L0 12l6.35-1.25L8.5 2.5 9.75 8.85 16.1 10.1 9.75 11.35 8.5 17.7zM17.65 19.25L13 18l4.65-1.25L19 12.1l1.25 4.65L24 18l-4.65 1.25L18 23.9z"/></svg>
+                        Netlify (Hosting SSL)
+                    </span>
+                </div>
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="tecnico">
+            <button class="faq-question">
+                ¿Debo pagar costos mensuales de hosting si usan Netlify y Firebase?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                En la gran mayoría de proyectos no. Aprovechamos los planes de infraestructura en la nube de <strong>Netlify</strong> y <strong>Firebase</strong>, los cuales cubren tráfico estándar de forma completamente gratuita. Esto reduce drásticamente tus costos fijos anuales, pagando únicamente la renovación de tu dominio web.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="tecnico">
+            <button class="faq-question">
+                ¿Mi sitio web será rápido y adaptable a teléfonos móviles?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Absolutamente. Diseñamos bajo el estándar "Mobile-First" utilizando HTML5, CSS3 nativo y JavaScript modular. Garantizamos puntuaciones superiores en Google PageSpeed y Core Web Vitals.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="tecnico">
+            <button class="faq-question">
+                ¿Quién es el dueño del código fuente y del sitio web una vez finalizado?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                ¡Tú eres el 100% propietario! Al finalizar el proyecto y liquidar el pago restante, te entregamos todos los accesos de administración, el código fuente optimizado y la propiedad total de tu plataforma sin ataduras.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="tecnico">
+            <button class="faq-question">
+                ¿Qué es la integración Appex ID y Firebase Cloud?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Es nuestra infraestructura de autenticación de usuarios segura y almacenamiento en la nube impulsada por Firebase, que permite crear portales de usuarios, áreas privadas de clientes y gestión de datos en tiempo real.
+            </div>
+        </article>
+
+        <!-- ===== CATEGORÍA: SOPORTE ===== -->
+        <article class="faq-item" data-category="soporte">
+            <button class="faq-question">
+                ¿Ofrecen soporte y mantenimiento después de publicar la página?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Sí. Todos nuestros proyectos incluyen garantía y soporte técnico posentrega para asegurar el correcto funcionamiento, actualizaciones de seguridad y respaldos periódicos.
+            </div>
+        </article>
+
+        <article class="faq-item" data-category="soporte">
+            <button class="faq-question">
+                ¿Puedo solicitar modificaciones adicionales en el futuro?
+                <div class="faq-icon">↓</div>
+            </button>
+            <div class="faq-answer">
+                Por supuesto. Tu web queda estructurada de forma escalar para añadir nuevas secciones, pasarelas de pago o funciones adicionales en el momento que tu negocio lo requiera.
+            </div>
+        </article>
+
+    </main>
+
+    <!-- Tarjeta de Contacto Directo hacia Soporte Técnico por Correo -->
+    <section class="support-card">
+        <div class="support-box">
+            <h3>¿Aún tienes alguna pregunta sin responder?</h3>
+            <p>Escríbenos directamente a <span class="support-email-highlight">appexdeveloperstudio@gmail.com</span> si tienes una duda o consulta y te responderemos a la brevedad.</p>
+
+            <!-- Enlace Mailto preconfigurado con Asunto y Cuerpo por defecto -->
+            <a href="mailto:appexdeveloperstudio@gmail.com?subject=Tengo%20una%20duda%20sobre%20los%20servicios%20de%20Appex%20Studio&body=Hola%20equipo%20de%20Appex%20Studio%2C%20tengo%20la%20siguiente%20duda%3A%20" class="btn-support">
+                Contactar a Soporte Técnico
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+            </a>
+        </div>
+    </section>
+
+    <!-- Pie de Página (Footer) -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <a href="index.html" class="brand-logo">
+                        APPEX <span>STUDIO</span>
+                    </a>
+                    <p>Estudio de desarrollo web enfocado en la construcción de experiencias digitales de alto impacto visual y funcional.</p>
+
+                    <!-- Iconos de la Pila Tecnológica en el Footer -->
+                    <div class="footer-tech-icons" title="Infraestructura impulsada por Firebase, Netlify y Formspree">
+                        <!-- Firebase -->
+                        <svg viewBox="0 0 24 24"><path d="M3.89 15.672L6.255 2.232a.835.835 0 011.53-.298l2.584 4.887-10.48 8.851z" fill="#FFC107"/><path d="M13.51 11.235l2.42-2.583a.835.835 0 011.433.376l2.748 11.758-6.601-9.551z" fill="#FF3D00"/><path d="M3.89 15.672l8.84 5.2a1.67 1.67 0 001.54 0l5.84-3.44-3.6-12.2a.835.835 0 00-1.52-.27l-2.6 4.92-2.59-4.89a.835.835 0 00-1.53.3l-2.38 13.38z" fill="#DD2C00"/></svg>
+                        <!-- Netlify -->
+                        <svg viewBox="0 0 24 24" fill="#00C7B7"><path d="M6.35 13.25L0 12l6.35-1.25L8.5 2.5 9.75 8.85 16.1 10.1 9.75 11.35 8.5 17.7zM17.65 19.25L13 18l4.65-1.25L19 12.1l1.25 4.65L24 18l-4.65 1.25L18 23.9z"/></svg>
+                        <!-- Formspree -->
+                        <svg viewBox="0 0 24 24" fill="currentColor" style="color: #E51010;"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                    </div>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Navegación</h4>
+                    <ul>
+                        <li><a href="index.html">Inicio</a></li>
+                        <li><a href="servicios.html">Servicios</a></li>
+                        <li><a href="proyectos.html">Proyectos</a></li>
+                        <li><a href="planes.html">Planes</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Ecosistema</h4>
+                    <ul>
+                        <li><a href="get-started.html">Get Started</a></li>
+                        <li><a href="cotizador.html">Cotizador</a></li>
+                        <li><a href="proceso.html">Proceso</a></li>
+                        <li><a href="faq.html">Preguntas Frecuentes</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Contacto</h4>
+                    <ul>
+                        <li><a href="contacto.html">Contacto Directo</a></li>
+                        <li><a href="mailto:appexdeveloperstudio@gmail.com">Soporte Técnico</a></li>
+                        <li><a href="Privacidad.html">Privacidad</a></li>
+                        <li><a href="terminos.html">Términos de Servicio</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <div>
+                    &copy; 2026 APPEX STUDIO. Todos los derechos reservados.
+                </div>
+                <button class="back-to-top" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+                    Volver arriba
+                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Lógica de Interacción en JavaScript -->
+    <script>
+        // 1. Lógica para la apertura y cierre del Acordeón FAQ
+        const faqItems = document.querySelectorAll('.faq-item');
+
+        faqItems.forEach(item => {
+            const question = item.querySelector('.faq-question');
+            question.addEventListener('click', () => {
+                const isActive = item.classList.contains('active');
+                
+                // Cierra los demás ítems abiertos antes de abrir el seleccionado
+                faqItems.forEach(i => i.classList.remove('active'));
+                
+                // Si no estaba activo, lo despliega
+                if (!isActive) {
+                    item.classList.add('active');
+                }
+            });
+        });
+
+        // 2. Lógica para el Filtrado por Pestañas de Categoría
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                // Remueve la clase activa de todos los botones y se la asigna al clickeado
+                tabBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                const category = btn.getAttribute('data-category');
+
+                // Muestra u oculta los elementos según la categoría elegida
+                faqItems.forEach(item => {
+                    if (category === 'all' || item.getAttribute('data-category') === category) {
+                        item.style.display = 'block';
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+            });
+        });
+
+        // 3. Buscador en tiempo real de preguntas y respuestas
+        const faqSearch = document.getElementById('faqSearch');
+        faqSearch.addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            
+            faqItems.forEach(item => {
+                const questionText = item.querySelector('.faq-question').innerText.toLowerCase();
+                const answerText = item.querySelector('.faq-answer').innerText.toLowerCase();
+
+                // Verifica si la palabra coincide con la pregunta o la respuesta
+                if (questionText.includes(searchTerm) || answerText.includes(searchTerm)) {
+                    item.style.display = 'block';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        });
+
+        // 4. Efecto de fondo oscuro al hacer Scroll en la barra de navegación
+        const mainNav = document.getElementById('mainNav');
+        window.addEventListener('scroll', () => {
+            if (window.scrollY > 40) mainNav.classList.add('scrolled');
+            else mainNav.classList.remove('scrolled');
+        });
+
+        // 5. Control del Menú Desplegable en versión Móvil
+        const mobileToggle = document.getElementById('mobileToggle');
+        const navLinks = document.getElementById('navLinks');
+
+        mobileToggle.addEventListener('click', () => {
+            const isActive = navLinks.classList.toggle('active');
+            mobileToggle.innerHTML = isActive ? '✕' : '☰';
+            document.body.style.overflow = isActive ? 'hidden' : 'auto';
+        });
+    </script>
+</body>
+</html>

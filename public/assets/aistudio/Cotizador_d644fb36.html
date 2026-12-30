@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cotizador en Vivo — APPEX STUDIO</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #08080a;
+            --bg-card: rgba(18, 18, 22, 0.65);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-color-hover: rgba(41, 151, 255, 0.5);
+            --text-primary: #f5f5f7;
+            --text-secondary: #86868b;
+            --text-muted: #6e6e73;
+            
+            --accent-blue-bright: #2997ff;
+            --accent-blue-deep: #0071e3;
+            --accent-blue-glow: rgba(41, 151, 255, 0.3);
+            
+            --max-width: 1200px;
+            --transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.5;
+        }
+
+        .ambient-glow-container {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 1400px;
+            height: 900px;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(140px);
+            opacity: 0.25;
+            animation: orbFloat 12s infinite alternate ease-in-out;
+        }
+
+        .orb-1 {
+            top: -100px;
+            right: 15%;
+            width: 550px;
+            height: 550px;
+            background: var(--accent-blue-bright);
+        }
+
+        .orb-2 {
+            top: 300px;
+            left: 10%;
+            width: 500px;
+            height: 500px;
+            background: var(--accent-blue-deep);
+            animation-delay: -5s;
+        }
+
+        @keyframes orbFloat {
+            0% { transform: translateY(0) scale(1) rotate(0deg); }
+            100% { transform: translateY(40px) scale(1.08) rotate(10deg); }
+        }
+
+        nav {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: saturate(180%) blur(25px);
+            -webkit-backdrop-filter: saturate(180%) blur(25px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            transition: var(--transition);
+        }
+
+        nav.scrolled {
+            background: rgba(8, 8, 10, 0.85);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+            border-bottom: 1px solid rgba(41, 151, 255, 0.25);
+        }
+
+        .nav-container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+        }
+
+        .brand-logo {
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            color: #ffffff;
+            text-decoration: none;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            z-index: 1001;
+        }
+
+        .brand-logo span {
+            color: var(--accent-blue-bright);
+            font-weight: 700;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2.2rem;
+            align-items: center;
+            list-style: none;
+        }
+
+        .nav-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.85rem;
+            font-weight: 400;
+            transition: var(--transition);
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: var(--text-primary);
+        }
+
+        .btn-nav {
+            padding: 0.45rem 1.1rem;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            transition: var(--transition);
+        }
+
+        .btn-nav:hover {
+            background: var(--text-primary);
+            color: #000000 !important;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        .mobile-toggle {
+            display: none;
+            background: none;
+            border: none;
+            color: var(--text-primary);
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 1001;
+            padding: 0.2rem;
+            transition: var(--transition);
+        }
+
+        .calculator-header {
+            position: relative;
+            padding: 10.5rem 2rem 3rem;
+            max-width: var(--max-width);
+            margin: 0 auto;
+            text-align: center;
+            z-index: 1;
+        }
+
+        .calculator-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.45rem 1.2rem;
+            border-radius: 99px;
+            background: rgba(41, 151, 255, 0.08);
+            border: 1px solid rgba(41, 151, 255, 0.25);
+            font-size: 0.82rem;
+            font-weight: 500;
+            color: var(--accent-blue-bright);
+            margin-bottom: 1.8rem;
+            backdrop-filter: blur(10px);
+        }
+
+        .calculator-header h1 {
+            font-size: clamp(2.2rem, 5.5vw, 4.2rem);
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            line-height: 1.1;
+            margin-bottom: 1.2rem;
+            background: linear-gradient(180deg, #FFFFFF 0%, #9999A1 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .calculator-header p {
+            font-size: clamp(1rem, 1.8vw, 1.25rem);
+            color: var(--text-secondary);
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        .calculator-container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 0 2rem 8rem;
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 2.5rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .config-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 3rem;
+        }
+
+        .step-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--text-primary);
+        }
+
+        .step-number {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--accent-blue-deep);
+            color: #ffffff;
+            font-size: 0.82rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .type-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.2rem;
+        }
+
+        .type-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 1.6rem 1.2rem;
+            cursor: pointer;
+            transition: var(--transition);
+            text-align: center;
+            position: relative;
+        }
+
+        .type-card:hover {
+            border-color: rgba(255, 255, 255, 0.25);
+            transform: translateY(-3px);
+        }
+
+        .type-card.selected {
+            border-color: var(--accent-blue-bright);
+            background: rgba(41, 151, 255, 0.08);
+            box-shadow: 0 0 25px var(--accent-blue-glow);
+        }
+
+        .type-card h4 {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 0.4rem;
+        }
+
+        .type-card p {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+
+        .price-tag {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: var(--accent-blue-bright);
+            margin-top: 0.6rem;
+            display: block;
+        }
+
+        .modules-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.2rem;
+        }
+
+        .module-item {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            padding: 1.2rem 1.4rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .module-item:hover {
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .module-item.selected {
+            border-color: var(--accent-blue-bright);
+            background: rgba(41, 151, 255, 0.05);
+        }
+
+        .module-info h5 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.2rem;
+        }
+
+        .module-info p {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+
+        .module-price {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--accent-blue-bright);
+            white-space: nowrap;
+        }
+
+        .delivery-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 1.8rem;
+        }
+
+        .delivery-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.2rem;
+        }
+
+        .delivery-value {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--accent-blue-bright);
+        }
+
+        .range-slider {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            outline: none;
+            accent-color: var(--accent-blue-bright);
+            cursor: pointer;
+        }
+
+        .summary-card {
+            position: sticky;
+            top: 100px;
+            background: rgba(14, 14, 18, 0.85);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border: 1px solid rgba(41, 151, 255, 0.3);
+            border-radius: 28px;
+            padding: 2.2rem 1.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.8rem;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), 0 0 30px rgba(41, 151, 255, 0.15);
+            height: fit-content;
+        }
+
+        .summary-header {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 1rem;
+        }
+
+        .summary-header h3 {
+            font-size: 1.2rem;
+            font-weight: 800;
+        }
+
+        .summary-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+            max-height: 260px;
+            overflow-y: auto;
+            padding-right: 0.3rem;
+        }
+
+        .summary-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .summary-item span:last-child {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .summary-total {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            padding-top: 1.2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+        }
+
+        .total-title {
+            font-size: 0.95rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .total-amount {
+            font-size: 2.6rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            letter-spacing: -0.04em;
+        }
+
+        .total-amount span {
+            font-size: 1.4rem;
+            color: var(--accent-blue-bright);
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 1rem;
+            border-radius: 99px;
+            background: var(--accent-blue-bright);
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            box-shadow: 0 10px 25px rgba(41, 151, 255, 0.35);
+        }
+
+        .btn-submit:hover {
+            background: #0077e6;
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(41, 151, 255, 0.5);
+        }
+
+        footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--bg-secondary);
+            padding: 4rem 2rem 3rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .footer-container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+        }
+
+        .footer-top {
+            display: grid;
+            grid-template-columns: 2fr repeat(3, 1fr);
+            gap: 3rem;
+            margin-bottom: 4rem;
+        }
+
+        .footer-brand .brand-logo {
+            margin-bottom: 1rem;
+            font-size: 1.35rem;
+        }
+
+        .footer-brand p {
+            color: var(--text-secondary);
+            font-size: 0.88rem;
+            max-width: 320px;
+            line-height: 1.6;
+        }
+
+        .footer-col h4 {
+            color: var(--text-primary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 1.2rem;
+        }
+
+        .footer-col ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .footer-col a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.88rem;
+            transition: var(--transition);
+        }
+
+        .footer-col a:hover {
+            color: var(--accent-blue-bright);
+        }
+
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 2rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .back-to-top {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.85rem;
+            transition: var(--transition);
+        }
+
+        .back-to-top:hover {
+            color: var(--accent-blue-bright);
+        }
+
+        @media (max-width: 968px) {
+            .calculator-container {
+                grid-template-columns: 1fr;
+            }
+            .summary-card {
+                position: static;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .type-grid, .modules-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .mobile-toggle { display: block; }
+
+            .nav-links {
+                position: fixed;
+                top: 0; left: 0;
+                width: 100vw; height: 100vh;
+                background-color: #000000;
+                display: flex;
+                flex-direction: column;
+                justify-content: flex-start;
+                align-items: flex-start;
+                padding: 6rem 2rem 2rem 2.2rem;
+                gap: 1.4rem;
+                opacity: 0;
+                pointer-events: none;
+                transform: translateY(-8px);
+                transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                z-index: 1000;
+                overflow-y: auto;
+            }
+
+            .nav-links.active {
+                opacity: 1;
+                pointer-events: auto;
+                transform: translateY(0);
+            }
+
+            .nav-links li { width: 100%; list-style: none; }
+
+            .nav-links a {
+                color: #ffffff;
+                font-size: 1.85rem;
+                font-weight: 800;
+                letter-spacing: -0.02em;
+                text-decoration: none;
+                display: block;
+                padding: 0.2rem 0;
+            }
+
+            .nav-links a:hover, .nav-links a.active {
+                color: var(--accent-blue-bright);
+            }
+
+            .btn-nav {
+                padding: 0 !important;
+                border-radius: 0 !important;
+                background: none !important;
+                border: none !important;
+                backdrop-filter: none !important;
+                box-shadow: none !important;
+                font-size: 1.85rem !important;
+                font-weight: 800 !important;
+                color: #ffffff !important;
+            }
+
+            .btn-nav:hover {
+                color: var(--accent-blue-bright) !important;
+            }
+
+            .calculator-header { padding: 8.5rem 1.2rem 2.5rem; }
+            .calculator-container { padding-left: 1.2rem; padding-right: 1.2rem; }
+            .footer-top { grid-template-columns: 1fr; gap: 2rem; }
+            .footer-bottom { flex-direction: column; gap: 1.2rem; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ambient-glow-container">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+
+    <nav id="mainNav">
+        <div class="nav-container">
+            <a href="index.html" class="brand-logo">
+                APPEX <span>STUDIO</span>
+            </a>
+            
+            <button class="mobile-toggle" id="mobileToggle" aria-label="Abrir Menú">☰</button>
+
+            <ul class="nav-links" id="navLinks">
+                <li><a href="index.html"class="btn-nav"> inicio</a></li>
+                <li><a href="get-started.html" class="btn-nav">Get Started</a></li>
+                <li><a href="Servicios.html">Servicios</a></li>
+                <li><a href="planes.html">Planes & Precios</a></li>
+                <li><a href="cotizador.html" class="active">Cotizador en Vivo</a></li>
+                <li><a href="proyectos.html">Proyectos</a></li>
+                <li><a href="proceso.html">Proceso</a></li>
+                <li><a href="faq.html">FAQ</a></li>
+                <li><a href="contacto.html">Contacto</a></li>
+            </ul>
+            
+        </div>
+    </nav>
+
+    <header class="calculator-header">
+        <div class="calculator-badge">Calculador Interactivo en Tiempo Real</div>
+        <h1>Cotiza tu Proyecto Digital</h1>
+        <p>Selecciona el plan base y los servicios adicionales para obtener una estimación precisa al instante.</p>
+    </header>
+
+    <main class="calculator-container">
+
+        <div class="config-panel">
+            
+            <!-- Step 1: Base Plans -->
+            <section>
+                <div class="step-title">
+                    <span class="step-number">1</span>
+                    Selecciona el Plan Base
+                </div>
+                <div class="type-grid">
+                    <div class="type-card selected" data-price="60" data-name="Plan Essential">
+                        <h4>Essential</h4>
+                        <p>Hasta 3 secciones interactivas</p>
+                        <span class="price-tag">$60</span>
+                    </div>
+                    <div class="type-card" data-price="90" data-name="Plan Pro Corporate">
+                        <h4>Pro Corporate</h4>
+                        <p>Hasta 6 páginas personalizadas</p>
+                        <span class="price-tag">$90</span>
+                    </div>
+                    <div class="type-card" data-price="150" data-name="Plan Enterprise / Cloud">
+                        <h4>Enterprise / Cloud</h4>
+                        <p>Páginas ilimitadas y Firebase</p>
+                        <span class="price-tag">$150</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 2: Add-Ons -->
+            <section>
+                <div class="step-title">
+                    <span class="step-number">2</span>
+                    Servicios Adicionales & Add-Ons
+                </div>
+                <div class="modules-grid">
+                    <div class="module-item" data-price="15" data-name="Página Extra Adicional">
+                        <div class="module-info">
+                            <h5>Página Extra Adicional</h5>
+                            <p>Añade subpáginas dedicadas</p>
+                        </div>
+                        <span class="module-price">+$15</span>
+                    </div>
+
+                    <div class="module-item" data-price="35" data-name="Pasarela de Pagos (Stripe/PayPal)">
+                        <div class="module-info">
+                            <h5>Pasarela de Pagos</h5>
+                            <p>Procesamiento directo online</p>
+                        </div>
+                        <span class="module-price">+$35</span>
+                    </div>
+
+                    <div class="module-item" data-price="25" data-name="Sistema Multi-idioma (i18n)">
+                        <div class="module-info">
+                            <h5>Sistema Multi-idioma</h5>
+                            <p>Soporte por idioma adicional</p>
+                        </div>
+                        <span class="module-price">+$25</span>
+                    </div>
+
+                    <div class="module-item" data-price="20" data-name="SEO Técnico Avanzado">
+                        <div class="module-info">
+                            <h5>SEO Técnico Avanzado</h5>
+                            <p>Open Graph & Search Console</p>
+                        </div>
+                        <span class="module-price">+$20</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 3: Priority -->
+            <section>
+                <div class="step-title">
+                    <span class="step-number">3</span>
+                    Prioridad & Tiempo de Entrega
+                </div>
+                <div class="delivery-box">
+                    <div class="delivery-header">
+                        <span style="font-size: 0.9rem; color: var(--text-secondary);">Modalidad de Entrega</span>
+                        <span class="delivery-value" id="deliveryText">Estándar (10-15 Días)</span>
+                    </div>
+                    <input type="range" min="1" max="2" value="1" class="range-slider" id="deliverySlider">
+                </div>
+            </section>
+
+        </div>
+
+        <!-- Sticky Summary -->
+        <aside>
+            <div class="summary-card">
+                <div class="summary-header">
+                    <h3>Resumen de Cotización</h3>
+                </div>
+
+                <ul class="summary-list" id="summaryList"></ul>
+
+                <div class="summary-total">
+                    <span class="total-title">Total Estimado</span>
+                    <div class="total-amount">
+                        <span>$</span><span id="totalPrice">60</span>
+                    </div>
+                </div>
+
+                <button class="btn-submit" id="btnContinue">
+                    Iniciar Proyecto Ahora
+                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+        </aside>
+
+    </main>
+
+    <footer>
+        <div class="footer-container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <a href="index.html" class="brand-logo">
+                        APPEX <span>STUDIO</span>
+                    </a>
+                    <p>Estudio de desarrollo web enfocado en la construcción de experiencias digitales de alto impacto visual y funcional.</p>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Navegación</h4>
+                    <ul>
+                        <li><a href="index.html">Inicio</a></li>
+                        <li><a href="servicios.html">Servicios</a></li>
+                        <li><a href="proyectos.html">Proyectos</a></li>
+                        <li><a href="planes.html">Planes</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Ecosistema</h4>
+                    <ul>
+                        <li><a href="get-started.html">Get Started</a></li>
+                        <li><a href="cotizador.html">Cotizador</a></li>
+                        <li><a href="proceso.html">Proceso</a></li>
+                        <li><a href="faq.html">Preguntas Frecuentes</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Contacto</h4>
+                    <ul>
+                        <li><a href="contacto.html">Contacto Directo</a></li>
+                        <li><a href="#">Soporte Técnico</a></li>
+                        <li><a href="Privacidad.html">Privacidad</a></li>
+                        <li><a href="terminos.html">Términos de Servicio</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <div>
+                    &copy; 2026 APPEX STUDIO. Todos los derechos reservados.
+                </div>
+                <button class="back-to-top" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+                    Volver arriba
+                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        let baseType = { name: 'Plan Essential', price: 60 };
+        let selectedModules = [];
+        let isExpress = false;
+
+        const typeCards = document.querySelectorAll('.type-card');
+        const moduleItems = document.querySelectorAll('.module-item');
+        const deliverySlider = document.getElementById('deliverySlider');
+        const deliveryText = document.getElementById('deliveryText');
+        const summaryList = document.getElementById('summaryList');
+        const totalPriceEl = document.getElementById('totalPrice');
+        const btnContinue = document.getElementById('btnContinue');
+
+        typeCards.forEach(card => {
+            card.addEventListener('click', () => {
+                typeCards.forEach(c => c.classList.remove('selected'));
+                card.classList.add('selected');
+                baseType = {
+                    name: card.getAttribute('data-name'),
+                    price: parseFloat(card.getAttribute('data-price'))
+                };
+                updateCalculator();
+            });
+        });
+
+        moduleItems.forEach(item => {
+            item.addEventListener('click', () => {
+                item.classList.toggle('selected');
+                const name = item.getAttribute('data-name');
+                const price = parseFloat(item.getAttribute('data-price'));
+
+                if (item.classList.contains('selected')) {
+                    selectedModules.push({ name, price });
+                } else {
+                    selectedModules = selectedModules.filter(m => m.name !== name);
+                }
+                updateCalculator();
+            });
+        });
+
+        deliverySlider.addEventListener('input', (e) => {
+            if (e.target.value === "2") {
+                isExpress = true;
+                deliveryText.innerText = "Express / Prioritario (+25%)";
+            } else {
+                isExpress = false;
+                deliveryText.innerText = "Estándar (10-15 Días)";
+            }
+            updateCalculator();
+        });
+
+        function updateCalculator() {
+            summaryList.innerHTML = '';
+            
+            let html = `
+                <li class="summary-item">
+                    <span>${baseType.name}</span>
+                    <span>$${baseType.price}</span>
+                </li>
+            `;
+
+            let subtotal = baseType.price;
+
+            selectedModules.forEach(m => {
+                subtotal += m.price;
+                html += `
+                    <li class="summary-item">
+                        <span>${m.name}</span>
+                        <span>+$${m.price}</span>
+                    </li>
+                `;
+            });
+
+            if (isExpress) {
+                const expressFee = Math.round(subtotal * 0.25);
+                subtotal += expressFee;
+                html += `
+                    <li class="summary-item" style="color: var(--accent-blue-bright);">
+                        <span>Recargo Entrega Express</span>
+                        <span>+$${expressFee}</span>
+                    </li>
+                `;
+            }
+
+            summaryList.innerHTML = html;
+            totalPriceEl.innerText = subtotal;
+        }
+
+        btnContinue.addEventListener('click', () => {
+            const queryParams = new URLSearchParams({
+                plan: baseType.name,
+                total: totalPriceEl.innerText
+            });
+            window.location.href = `get-started.html?${queryParams.toString()}`;
+        });
+
+        updateCalculator();
+
+        const mainNav = document.getElementById('mainNav');
+        window.addEventListener('scroll', () => {
+            if (window.scrollY > 40) mainNav.classList.add('scrolled');
+            else mainNav.classList.remove('scrolled');
+        });
+
+        const mobileToggle = document.getElementById('mobileToggle');
+        const navLinks = document.getElementById('navLinks');
+
+        mobileToggle.addEventListener('click', () => {
+            const isActive = navLinks.classList.toggle('active');
+            mobileToggle.innerHTML = isActive ? '✕' : '☰';
+            document.body.style.overflow = isActive ? 'hidden' : 'auto';
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios — Appex Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #08080a;
+            --bg-card: rgba(255, 255, 255, 0.03);
+            --bg-card-hover: rgba(255, 255, 255, 0.07);
+            --border-color: rgba(255, 255, 255, 0.1);
+            --border-color-hover: rgba(41, 151, 255, 0.4);
+            --text-primary: #f5f5f7;
+            --text-secondary: #86868b;
+            --text-muted: #6e6e73;
+            
+            /* Apple Blue Palette */
+            --accent-blue-bright: #2997ff;
+            --accent-blue-deep: #0071e3;
+            --accent-blue-glow: rgba(41, 151, 255, 0.25);
+            
+            --max-width: 1200px;
+            --transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.47059;
+        }
+
+        /* Ambient Glow - Pure Blue & White Lights */
+        .ambient-glow-container {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 1400px;
+            height: 800px;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(130px);
+            opacity: 0.25;
+            animation: orbFloat 10s infinite alternate ease-in-out;
+        }
+
+        .orb-1 {
+            top: -120px;
+            left: 20%;
+            width: 550px;
+            height: 550px;
+            background: var(--accent-blue-bright);
+        }
+
+        .orb-2 {
+            top: 150px;
+            right: 15%;
+            width: 450px;
+            height: 450px;
+            background: var(--accent-blue-deep);
+            animation-delay: -5s;
+        }
+
+        @keyframes orbFloat {
+            0% { transform: translateY(0) scale(1); }
+            100% { transform: translateY(35px) scale(1.05); }
+        }
+
+        /* Navigation */
+        nav {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: saturate(180%) blur(20px);
+            -webkit-backdrop-filter: saturate(180%) blur(20px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .nav-container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Logo de Appex Studio según la imagen */
+        .brand-logo {
+            font-size: 1.25rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            color: #ffffff;
+            text-decoration: none;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .brand-logo span {
+            color: var(--accent-blue-bright);
+            font-weight: 700;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2.2rem;
+            align-items: center;
+            list-style: none;
+        }
+
+        .nav-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.85rem;
+            font-weight: 400;
+            transition: var(--transition);
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: var(--text-primary);
+        }
+
+        .btn-nav {
+            padding: 0.45rem 1.1rem;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            transition: var(--transition);
+        }
+
+        .btn-nav:hover {
+            background: var(--text-primary);
+            color: #000000 !important;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        /* Hero Section */
+        .hero {
+            position: relative;
+            padding: 11rem 2rem 6rem;
+            max-width: var(--max-width);
+            margin: 0 auto;
+            text-align: center;
+            z-index: 1;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.4rem 1.1rem;
+            border-radius: 99px;
+            background: rgba(41, 151, 255, 0.08);
+            border: 1px solid rgba(41, 151, 255, 0.25);
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--accent-blue-bright);
+            margin-bottom: 2rem;
+            letter-spacing: 0.02em;
+            backdrop-filter: blur(10px);
+        }
+
+        .hero-badge-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent-blue-bright);
+            box-shadow: 0 0 8px var(--accent-blue-bright);
+        }
+
+        .hero h1 {
+            font-size: clamp(2.8rem, 6vw, 5rem);
+            font-weight: 700;
+            letter-spacing: -0.035em;
+            line-height: 1.06;
+            margin-bottom: 1.5rem;
+            background: linear-gradient(180deg, #FFFFFF 0%, #A1A1A6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+            color: var(--text-secondary);
+            max-width: 720px;
+            margin: 0 auto;
+            font-weight: 400;
+            letter-spacing: -0.01em;
+        }
+
+        /* Grid Services */
+        .services-section {
+            max-width: var(--max-width);
+            margin: 0 auto;
+            padding: 2rem 2rem 8rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 2rem;
+        }
+
+        .service-card {
+            background: rgba(18, 18, 22, 0.6);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 28px;
+            padding: 2.8rem 2.4rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+            opacity: 0;
+            transform: translateY(30px);
+            animation: appleFadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .service-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            border-radius: 28px;
+            padding: 1px;
+            background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0) 60%);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            pointer-events: none;
+        }
+
+        .service-card:hover {
+            background: rgba(25, 25, 32, 0.8);
+            transform: translateY(-6px);
+            border-color: var(--border-color-hover);
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.8), 0 0 30px var(--accent-blue-glow);
+        }
+
+        /* Icons */
+        .service-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 2.2rem;
+            color: #ffffff;
+            position: relative;
+            transition: var(--transition);
+        }
+
+        .icon-blue-primary {
+            background: linear-gradient(135deg, #2997ff 0%, #0055d6 100%);
+            box-shadow: 0 8px 20px rgba(41, 151, 255, 0.25);
+        }
+
+        .icon-blue-soft {
+            background: linear-gradient(135deg, #0071e3 0%, #003e8a 100%);
+            box-shadow: 0 8px 20px rgba(0, 113, 227, 0.25);
+        }
+
+        .icon-blue-dark {
+            background: linear-gradient(135deg, #1c1c1e 0%, #0a0a0c 100%);
+            border: 1px solid rgba(41, 151, 255, 0.3);
+            color: var(--accent-blue-bright);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .service-card:hover .service-icon {
+            transform: scale(1.05);
+        }
+
+        .service-card h3 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.8rem;
+            color: var(--text-primary);
+        }
+
+        .service-card p {
+            color: var(--text-secondary);
+            font-size: 0.98rem;
+            line-height: 1.55;
+            margin-bottom: 2.2rem;
+            font-weight: 400;
+        }
+
+        .service-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: auto;
+            padding-top: 1.5rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .tag {
+            font-size: 0.75rem;
+            font-weight: 500;
+            padding: 0.3rem 0.8rem;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-secondary);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            transition: var(--transition);
+        }
+
+        .service-card:hover .tag {
+            background: rgba(41, 151, 255, 0.1);
+            border-color: rgba(41, 151, 255, 0.3);
+            color: var(--accent-blue-bright);
+        }
+
+        /* Banner CTA */
+        .cta-banner {
+            max-width: var(--max-width);
+            margin: 0 auto 8rem;
+            padding: 0 2rem;
+            position: relative;
+            z-index: 1;
+        }
+
+        .cta-inner {
+            background: linear-gradient(135deg, rgba(41, 151, 255, 0.1) 0%, rgba(0, 0, 0, 0.8) 100%);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(41, 151, 255, 0.2);
+            border-radius: 36px;
+            padding: 5rem 2rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        }
+
+        .cta-inner h2 {
+            font-size: clamp(2.2rem, 4vw, 3.4rem);
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            margin-bottom: 1.2rem;
+            color: var(--text-primary);
+        }
+
+        .cta-inner p {
+            color: var(--text-secondary);
+            font-size: 1.2rem;
+            max-width: 580px;
+            margin: 0 auto 2.5rem;
+            font-weight: 400;
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 1.05rem 2.4rem;
+            border-radius: 99px;
+            background: var(--accent-blue-bright);
+            color: #ffffff;
+            font-size: 1rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: var(--transition);
+            box-shadow: 0 10px 30px rgba(41, 151, 255, 0.3);
+        }
+
+        .btn-primary:hover {
+            background: #0077e6;
+            transform: scale(1.03);
+            box-shadow: 0 15px 40px rgba(41, 151, 255, 0.45);
+        }
+
+        /* Footer */
+        footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--bg-secondary);
+            padding: 5rem 2rem 3rem;
+            position: relative;
+            z-index: 1;
+        }
+                .back-link {
+            font-size: 0.9rem;
+            color: #2997ff;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .footer-container {
+            max-width: var(--max-width);
+            margin: 0 auto;
+        }
+
+        .footer-top {
+            display: grid;
+            grid-template-columns: 2fr repeat(3, 1fr);
+            gap: 3rem;
+            margin-bottom: 4rem;
+        }
+
+        .footer-brand .brand-logo {
+            margin-bottom: 1rem;
+            font-size: 1.35rem;
+        }
+
+        .footer-brand p {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            max-width: 320px;
+            line-height: 1.6;
+        }
+
+        .footer-col h4 {
+            color: var(--text-primary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 1.2rem;
+        }
+
+        .footer-col ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .footer-col a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.88rem;
+            transition: var(--transition);
+        }
+
+        .footer-col a:hover {
+            color: var(--accent-blue-bright);
+        }
+
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 2.5rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+
+        .back-to-top {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.85rem;
+            transition: var(--transition);
+        }
+
+        .back-to-top:hover {
+            color: var(--accent-blue-bright);
+        }
+
+        @keyframes appleFadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .service-card:nth-child(1) { animation-delay: 0.1s; }
+        .service-card:nth-child(2) { animation-delay: 0.2s; }
+        .service-card:nth-child(3) { animation-delay: 0.3s; }
+        .service-card:nth-child(4) { animation-delay: 0.4s; }
+        .service-card:nth-child(5) { animation-delay: 0.5s; }
+        .service-card:nth-child(6) { animation-delay: 0.6s; }
+
+        @media (max-width: 900px) {
+            .footer-top { grid-template-columns: 1fr 1fr; }
+        }
+
+        @media (max-width: 600px) {
+            .nav-links { display: none; }
+            .footer-top { grid-template-columns: 1fr; }
+            .footer-bottom {
+                flex-direction: column;
+                gap: 1.5rem;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Blue Ambient Glow -->
+    <div class="ambient-glow-container">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav>
+        <div class="nav-container">
+            <a href="index.html" class="brand-logo">
+                APPEX <span>STUDIO</span>
+            </a>
+            <ul class="nav-links">
+                <li><a href="index.html">Inicio</a></li>
+                <li><a href="servicios.html" class="active">Servicios</a></li>
+                <li><a href="proyectos.html">Proyectos</a></li>
+                <li><a href="planes.html">Planes</a></li>
+                <li><a href="contacto.html">Contacto</a></li>
+                <li><a href="get-started.html" class="btn-nav">Get Started</a></li>
+            </ul>
+            <a href="javascript:void(0)" onclick="history.back();" class="back-link">&lt; Volver</a>
+
+        </div>
+        
+    </nav>
+
+    <!-- Hero Section -->
+    <header class="hero">
+        <div class="hero-badge">
+            <span class="hero-badge-dot"></span>
+            Arquitectura & Desarrollo Web
+        </div>
+        <h1>Servicios Digitales</h1>
+        <p>Diseñamos e impulsamos soluciones web a medida con ingeniería rigurosa, interfaces minimalistas e infraestructura escalable.</p>
+    </header>
+
+    <!-- Services Grid -->
+    <main class="services-section">
+        <div class="services-grid">
+
+            <!-- Card 1 -->
+            <article class="service-card">
+                <div>
+                    <div class="service-icon icon-blue-primary">
+                        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.6 9h16.8M3.6 15h16.8"/><path stroke-linecap="round" stroke-linejoin="round" d="M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg>
+                    </div>
+                    <h3>Sitios Corporativos & Landings</h3>
+                    <p>Páginas promocionales o corporativas de alta velocidad enfocadas en transmitir marca, captar clientes y ofrecer una presencia impecable.</p>
+                </div>
+                <div class="service-tags">
+                    <span class="tag">HTML5 / CSS3</span>
+                    <span class="tag">JavaScript</span>
+                    <span class="tag">UI/UX Layouts</span>
+                    <span class="tag">SEO Ultra-fast</span>
+                </div>
+            </article>
+
+            <!-- Card 2 (Servicio Web en reemplazo de Mobile) -->
+            <article class="service-card">
+                <div>
+                    <div class="service-icon icon-blue-soft">
+                        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4"/></svg>
+                    </div>
+                    <h3>Interfaces Web Adaptativas</h3>
+                    <p>Maquetación web ultra fluida y responsiva optimizada para visualizarse a la perfección en cualquier tamaño de pantalla y navegador.</p>
+                </div>
+                <div class="service-tags">
+                    <span class="tag">Responsive Web</span>
+                    <span class="tag">Modern Layouts</span>
+                    <span class="tag">Glassmorphism</span>
+                    <span class="tag">Cross-Browser</span>
+                </div>
+            </article>
+
+            <!-- Card 3 -->
+            <article class="service-card">
+                <div>
+                    <div class="service-icon icon-blue-dark">
+                        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/></svg>
+                    </div>
+                    <h3>Integración Backend & Cloud API</h3>
+                    <p>Bases de datos en tiempo real, autenticación de usuarios segura y arquitecturas web de alto rendimiento conectadas en la nube.</p>
+                </div>
+                <div class="service-tags">
+                    <span class="tag">Firebase</span>
+                    <span class="tag">REST API</span>
+                    <span class="tag">Auth Systems</span>
+                    <span class="tag">Cloud DB</span>
+                </div>
+            </article>
+
+            <!-- Card 4 -->
+            <article class="service-card">
+                <div>
+                    <div class="service-icon icon-blue-primary">
+                        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 4.2c0 7.3-8 11.8-8 11.8z"/><circle cx="12" cy="10" r="3"/></svg>
+                    </div>
+                    <h3>Diseño UI Custom & Microinteracciones</h3>
+                    <p>Interfaces minimalistas concebidas con atención obsesiva al detalle, animaciones refinadas al scroll y componentes dinámicos.</p>
+                </div>
+                <div class="service-tags">
+                    <span class="tag">Design Systems</span>
+                    <span class="tag">Prototyping</span>
+                    <span class="tag">Dark Mode Native</span>
+                    <span class="tag">Micro-animations</span>
+                </div>
+            </article>
+
+            <!-- Card 5 -->
+            <article class="service-card">
+                <div>
+                    <div class="service-icon icon-blue-soft">
+                        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    </div>
+                    <h3>Plataformas Web a Medida</h3>
+                    <p>Herramientas interactivas, simuladores, cotizadores y páneles de administración web creados según los requerimientos específicos de tu marca.</p>
+                </div>
+                <div class="service-tags">
+                    <span class="tag">Custom Dashboard</span>
+                    <span class="tag">Web Tools</span>
+                    <span class="tag">Interactive UI</span>
+                </div>
+            </article>
+
+            <!-- Card 6 -->
+            <article class="service-card">
+                <div>
+                    <div class="service-icon icon-blue-dark">
+                        <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    </div>
+                    <h3>Optimización Técnica & Refactorización</h3>
+                    <p>Auditorías de código web, limpieza de componentes, mejora de velocidad de carga y actualización estética para sitios existentes.</p>
+                </div>
+                <div class="service-tags">
+                    <span class="tag">Code Audit</span>
+                    <span class="tag">Performance</span>
+                    <span class="tag">Clean Code</span>
+                </div>
+            </article>
+
+        </div>
+    </main>
+
+    <!-- CTA Section -->
+    <section class="cta-banner">
+        <div class="cta-inner">
+            <h2>¿Tienes un proyecto en mente?</h2>
+            <p>Comienza hoy mismo configurando tu proyecto a través de nuestra herramienta interactiva de inicio.</p>
+            <a href="get-started.html" class="btn-primary">
+                Iniciar Proyecto
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </a>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <a href="index.html" class="brand-logo">
+                        APPEX <span>STUDIO</span>
+                    </a>
+                    <p>Estudio de desarrollo web enfocado en la construcción de experiencias digitales de alto impacto visual y funcional.</p>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Navegación</h4>
+                    <ul>
+                        <li><a href="index.html">Inicio</a></li>
+                        <li><a href="servicios.html">Servicios</a></li>
+                        <li><a href="proyectos.html">Proyectos</a></li>
+                        <li><a href="planes.html">Planes</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Ecosistema</h4>
+                    <ul>
+                        <li><a href="get-started.html">Get Started</a></li>
+                        <li><a href="cotizador.html">Cotizador</a></li>
+                        <li><a href="proceso.html">Proceso</a></li>
+                        <li><a href="faq.html">Preguntas Frecuentes</a></li>
+                    </ul>
+                </div>
+
+                <div class="footer-col">
+                    <h4>Contacto</h4>
+                    <ul>
+                        <li><a href="contacto.html">Contacto Directo</a></li>
+                        <li><a href="#">Soporte Técnico</a></li>
+                        <li><a href="Privacidad.html">Privacidad</a></li>
+                        <li><a href="terminos.html">Términos de Servicio</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <div>
+                    &copy; 2026 APPEX STUDIO. Todos los derechos reservados.
+                </div>
+                <button class="back-to-top" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+                    Volver arriba
+                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+</body>
+</html>
