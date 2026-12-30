@@ -439,6 +439,38 @@ window.APPEX_DATA = {
     },
   ],
 
+  // Preguntas Frecuentes reales (0% datos ficticios)
+  faqs: [
+    {
+      q: '¿Cuánto cuesta un Entorno Digital y cómo funciona el primer mes gratis?',
+      a: 'Entorno Básico cuesta $5/mes, Profesional $15/mes y Empresarial $45/mes, con renovación cada 30 días calendario. Solo el primer mes es gratis ($0,00 USD) tras validar una foto en tu emprendimiento (revisión manual en hasta 24 h hábiles). Si prefieres activar sin espera, puedes elegir el pago del primer mes.',
+    },
+    {
+      q: '¿Desde qué fecha comienzan a correr los 30 días de mi servicio?',
+      a: 'El conteo de los 30 días inicia únicamente desde la fecha real en que Appex marca tu proyecto o entorno como "Concluido" y te lo entrega. Podrás ver esa fecha exacta, los días restantes y tus notificaciones dentro de tu cuenta en la web.',
+    },
+    {
+      q: '¿Qué pasa si vence la mensualidad y no pago a tiempo?',
+      a: 'Tienes un período de gracia unificado de 5 días calendario tras el vencimiento de los 30 días. Si al concluir esos 5 días el pago no ha sido confirmado, Appex puede deshabilitar temporalmente el acceso a tu web hasta que se verifique tu comprobante de Pago Móvil.',
+    },
+    {
+      q: '¿Qué datos se usan para pagar por Pago Móvil?',
+      a: 'Únicamente los datos oficiales de Appex: Banco de Venezuela (0102), teléfono 04245961533, documento V-31.550.230. El conversor USD / EUR / VES que aparece en la web es una guía referencial; confirma la tasa del día al emitir tu transferencia y registra el número de referencia.',
+    },
+    {
+      q: '¿Cómo funciona la privacidad de la foto de validación del mes gratis?',
+      a: 'La fotografía en tu emprendimiento y las capturas de comprobantes se usan solo para verificar tu identidad y evitar cuentas duplicadas. Puedes solicitar su eliminación tras aprobar la activación o dentro de un plazo máximo de 90 días escribiendo a appexdeveloperstudio@gmail.com.',
+    },
+    {
+      q: '¿Qué incluye el alcance fiscal de Tienda Exprés?',
+      a: 'Tienda Exprés ($650 – $1.800 USD, primera versión en menos de 3 días hábiles) incluye carrito, gestión de inventario, cálculo configurable de impuestos y comprobantes digitales internos. La homologación o facturación fiscal ante el ente tributario corresponde siempre al cliente.',
+    },
+    {
+      q: '¿El precio de los planes o el carrusel cambia sin avisar?',
+      a: 'Los precios y descripciones visibles en el carrusel se sincronizan en tiempo real desde la base de datos de Appex. Si un plan cambia de tarifa, se reflejará públicamente y cualquier renovación futura respetará las condiciones vigentes informadas previamente.',
+    },
+  ],
+
   legalPrivacy: [
     {
       title: '1. Datos que recopilamos',

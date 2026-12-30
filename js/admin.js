@@ -1,22 +1,47 @@
-/* Appex Studio — Panel Privado conectado a Supabase (Auth + DB + Storage) */
+/* Appex — Panel Administrativo (100% datos reales de Supabase, Tema Claro/Oscuro, Ciclo 30+5 días, Visitas reales y Carrusel editable) */
 (function () {
   const root = document.getElementById('adminRoot');
   const sb = window.createSupabaseClient ? window.createSupabaseClient() : null;
   const bucket = (window.APPEX_CONFIG && window.APPEX_CONFIG.storageBucket) || 'portfolio-images';
+  const THEME_KEY = 'appex_admin_theme_v1';
 
   const state = {
     user: null,
+    theme: loadTheme(),
     tab: 'resumen',
     notice: '',
     error: '',
-    leads: [],
-    clients: [],
-    projects: [],
-    payments: [],
-    portfolio: [],
+    v2Missing: false,
+    orders: [],
+    accounts: [],
+    visits: [],
     plans: [],
-    addons: [],
+    leads: [],
+    portfolio: [],
   };
+
+  function loadTheme() {
+    try {
+      return window.localStorage && window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  function applyTheme() {
+    if (!document.body) return;
+    document.body.classList.add('admin-page');
+    document.body.classList.toggle('theme-dark', state.theme === 'dark');
+    try {
+      if (window.localStorage) window.localStorage.setItem(THEME_KEY, state.theme);
+    } catch {}
+  }
+
+  function toggleTheme() {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    applyTheme();
+    render();
+  }
 
   function esc(val) {
     return String(val ?? '')
@@ -31,6 +56,18 @@
     return '$' + (Number(n) || 0).toLocaleString('en-US');
   }
 
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  function daysLeft(iso) {
+    if (!iso) return null;
+    return Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
+  }
+
   function slugify(str) {
     return (
       String(str || 'item')
@@ -39,16 +76,15 @@
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
-        .slice(0, 48) +
-      '-' +
-      Date.now().toString(36)
+        .slice(0, 44) || 'item'
     );
   }
 
-  function statusCls(status) {
-    if (['Pagado', 'Activo', 'Lanzado', 'Convertida'].includes(status)) return 'status-ok';
-    if (['Pendiente', 'En pausa', 'Revisión', 'Contactada'].includes(status)) return 'status-warn';
-    if (['Nueva', 'Desarrollo', 'Diseño UI/UX', 'Descubrimiento', 'Prospecto'].includes(status)) return 'status-info';
+  function statusCls(status, disabled) {
+    if (disabled) return 'status-err';
+    if (['Concluido', 'Reactivada', 'Contactada', 'Convertida'].includes(status)) return 'status-ok';
+    if (['En proceso de desarrollo', 'En revisión', 'Nueva'].includes(status)) return 'status-info';
+    if (['Suspendida', 'En pausa'].includes(status)) return 'status-warn';
     return 'status-muted';
   }
 
@@ -93,110 +129,118 @@
     setTimeout(() => {
       state.notice = '';
       render();
-    }, 3200);
+    }, 3400);
   }
 
   async function loadAll() {
     if (!sb || !state.user) return;
     state.error = '';
-    try {
-      const [leadsR, cliR, projR, payR, portR, planR, addR] = await Promise.all([
-        sb.from('leads').select('*').order('created_at', { ascending: false }),
-        sb.from('clients').select('*').order('updated_at', { ascending: false }),
-        sb.from('projects').select('*').order('updated_at', { ascending: false }),
-        sb.from('payments').select('*').order('created_at', { ascending: false }),
-        sb.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
-        sb.from('agency_plans').select('*').order('sort_order', { ascending: true }),
-        sb.from('agency_addons').select('*').order('sort_order', { ascending: true }),
-      ]);
-      if (leadsR.error) throw leadsR.error;
-      state.leads = leadsR.data || [];
-      state.clients = cliR.data || [];
-      state.projects = projR.data || [];
-      state.payments = payR.data || [];
-      state.portfolio = portR.data || [];
-      state.plans = planR.data || [];
-      state.addons = addR.data || [];
-    } catch (err) {
-      state.error = err.message || 'No se pudieron leer las tablas de Supabase.';
+    state.v2Missing = false;
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+
+    const [leadsR, planR, portR, ordR, accR, visR] = await Promise.all([
+      sb.from('leads').select('*').order('created_at', { ascending: false }),
+      sb.from('agency_plans').select('*').order('sort_order', { ascending: true }),
+      sb.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
+      sb.from('client_orders').select('*').order('created_at', { ascending: false }),
+      sb.from('client_accounts').select('*').order('created_at', { ascending: false }),
+      sb.from('page_visits').select('*').gte('visited_at', monthStart).order('visited_at', { ascending: false }),
+    ]);
+
+    if (leadsR.error) state.error = leadsR.error.message;
+    state.leads = leadsR.data || [];
+    state.plans = planR.data || [];
+    state.portfolio = portR.data || [];
+
+    if (ordR.error || accR.error || visR.error) {
+      state.v2Missing = true;
+      state.orders = [];
+      state.accounts = [];
+      state.visits = [];
+    } else {
+      state.orders = ordR.data || [];
+      state.accounts = accR.data || [];
+      state.visits = visR.data || [];
     }
     render();
   }
 
-  // Upload image directly to Supabase Storage bucket `portfolio-images`
   async function uploadToStorage(file) {
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
     const filePath = `proyectos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await sb.storage.from(bucket).upload(filePath, file, {
-      cacheControl: '3600',
-      upsert: false,
-    });
-    if (error) throw new Error('Error subiendo imagen a Storage: ' + error.message);
+    const { error } = await sb.storage.from(bucket).upload(filePath, file, { cacheControl: '3600', upsert: false });
+    if (error) throw new Error('Error subiendo imagen: ' + error.message);
     const { data } = sb.storage.from(bucket).getPublicUrl(filePath);
     return data.publicUrl;
   }
 
-  function renderSetupPending() {
-    root.innerHTML = `
-      <div class="bg-section" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 20px;">
-        <img class="bg-img" src="assets/images/vision-bg.jpg" alt="" style="opacity:0.35;" />
-        <div class="bg-scrim" style="background:linear-gradient(135deg,#0b1a33 0%,#1d4ed8 100%);"></div>
-        <div class="container" style="max-width:560px;position:relative;z-index:2;">
-          <div class="card-glass" style="padding:36px;">
-            <p class="kicker">Conexión Pendiente</p>
-            <h1 style="font-size:1.75rem;">Panel listo para conectar Supabase</h1>
-            <p style="margin-top:12px;color:#334155;font-size:0.94rem;line-height:1.65;">
-              En cuanto configures <strong>supabaseUrl</strong> y <strong>supabaseAnonKey</strong> en
-              <code class="tabular" style="color:#1d4ed8;">js/config.js</code> y ejecutes
-              <code class="tabular" style="color:#1d4ed8;">supabase/schema.sql</code> en tu proyecto,
-              podrás iniciar sesión aquí para subir imágenes de proyectos, cambiar precios y gestionar clientes.
-            </p>
-            <div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:12px;">
-              <a class="btn btn-primary" href="index.html">← Volver al sitio web</a>
-            </div>
-          </div>
-        </div>
-      </div>`;
+  async function sendNotification({ user_id = null, client_email, order_id = null, title, message, kind = 'info' }) {
+    const { error } = await sb.from('client_notifications').insert([{
+      user_id,
+      client_email,
+      order_id,
+      title,
+      message,
+      kind,
+      is_read: false,
+    }]);
+    if (error) throw new Error(error.message);
   }
 
   function renderLogin() {
     root.innerHTML = `
-      <div class="bg-section" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 20px;">
-        <img class="bg-img" src="assets/images/vision-bg.jpg" alt="" style="opacity:0.35;" />
-        <div class="bg-scrim" style="background:linear-gradient(135deg,#0b1a33 0%,#1d4ed8 100%);"></div>
-        <div class="container" style="max-width:440px;position:relative;z-index:2;">
-          <form class="card-glass" id="loginForm" style="padding:34px;">
-            <p class="kicker">Appex Studio</p>
-            <h1 style="font-size:1.65rem;">Iniciar sesión en el panel</h1>
-            <p style="font-size:0.86rem;color:#64748b;margin-top:8px;">
-              Usa tu usuario administrador creado en Supabase Authentication.
+      <div class="bg-band" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 20px;">
+        <img class="bg-band-img" src="assets/images/hero-studio.jpg" alt="" aria-hidden="true" />
+        <div class="bg-band-scrim scrim-blue-deep"></div>
+        <div style="position:relative;z-index:2;width:min(100%,440px);">
+          <div class="card" style="padding:36px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+              <strong style="font-size:1.25rem;color:var(--adm-text-strong);">Appex Panel</strong>
+              <button type="button" class="btn btn-outline btn-sm" id="loginThemeBtn">${state.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</button>
+            </div>
+            <p class="kicker">Acceso privado</p>
+            <h1 style="font-size:1.55rem;margin-bottom:8px;">Iniciar sesión</h1>
+            <p class="muted-text" style="font-size:0.88rem;margin-bottom:20px;">
+              Entra con tu correo y contraseña de administrador de Supabase para ver visitas reales, clientes, notificaciones y editar el carrusel.
             </p>
-            <div id="loginErr" style="margin-top:14px;"></div>
-            <div class="field" style="margin-top:16px;">
-              <label>Correo electrónico</label>
-              <input class="input" type="email" required name="email" placeholder="tu@correo.com" />
-            </div>
-            <div class="field">
-              <label>Contraseña</label>
-              <input class="input" type="password" required name="password" placeholder="••••••••" />
-            </div>
-            <button type="submit" class="btn btn-primary btn-full" style="margin-top:6px;">Entrar al panel →</button>
-            <a class="text-link" href="index.html" style="display:block;text-align:center;margin-top:18px;">← Volver al sitio público</a>
-          </form>
+            <form id="adminLoginForm" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="field">
+                <label for="admEmail">Correo electrónico</label>
+                <input id="admEmail" name="email" type="email" class="input" required placeholder="garciamichard7@gmail.com" />
+              </div>
+              <div class="field">
+                <label for="admPass">Contraseña</label>
+                <input id="admPass" name="password" type="password" class="input" required placeholder="••••••••" />
+              </div>
+              <div id="loginErr"></div>
+              <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Entrar al panel</button>
+              <a class="btn btn-outline btn-full btn-sm" href="index.html">← Volver a la web</a>
+            </form>
+          </div>
         </div>
       </div>`;
 
-    document.getElementById('loginForm').onsubmit = async (e) => {
+    document.getElementById('loginThemeBtn').onclick = toggleTheme;
+    document.getElementById('adminLoginForm').onsubmit = async (e) => {
       e.preventDefault();
-      const fd = new FormData(e.target);
       const errBox = document.getElementById('loginErr');
       errBox.innerHTML = '';
+      if (!sb) {
+        errBox.innerHTML = '<div class="alert alert-error">Falta configurar js/config.js.</div>';
+        return;
+      }
+      const fd = new FormData(e.target);
+      const btn = document.getElementById('loginSubmitBtn');
+      btn.disabled = true;
       const { data, error } = await sb.auth.signInWithPassword({
         email: String(fd.get('email') || '').trim(),
         password: String(fd.get('password') || ''),
       });
       if (error) {
         errBox.innerHTML = `<div class="alert alert-error">${esc(error.message)}</div>`;
+        btn.disabled = false;
         return;
       }
       state.user = data.user;
@@ -204,335 +248,315 @@
     };
   }
 
-  function renderSummary() {
-    const cobrado = state.payments
-      .filter((p) => p.status === 'Pagado')
-      .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    const pendiente = state.payments
-      .filter((p) => p.status !== 'Pagado')
-      .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    const activos = state.projects.filter((p) => p.status !== 'Lanzado').length;
-    const nuevas = state.leads.filter((l) => l.status === 'Nueva').length;
-
-    const maxBar = Math.max(cobrado, pendiente, 100);
-    const paidH = Math.round((cobrado / maxBar) * 100);
-    const pendH = Math.round((pendiente / maxBar) * 100);
-
+  function renderVisitsChart() {
+    const total = state.visits.length;
+    if (!total) {
+      return `<p class="muted-text" style="font-size:0.88rem;padding:20px 0;">Aún no hay visitas registradas este mes en Supabase. En cuanto alguien entre a index.html aparecerán aquí en tiempo real.</p>`;
+    }
+    const buckets = [0, 0, 0, 0, 0];
+    state.visits.forEach((v) => {
+      const day = new Date(v.visited_at).getDate();
+      const idx = Math.min(4, Math.floor((day - 1) / 7));
+      buckets[idx] += 1;
+    });
+    const maxVal = Math.max(1, ...buckets);
+    const labels = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5'];
     return `
-      <div class="grid-4">
-        <div class="card"><small style="color:#64748b;">Ingresos cobrados</small><div class="kpi-val status-ok">${money(cobrado)}</div></div>
-        <div class="card"><small style="color:#64748b;">Saldo pendiente</small><div class="kpi-val status-warn">${money(pendiente)}</div></div>
-        <div class="card"><small style="color:#64748b;">Proyectos activos</small><div class="kpi-val status-info">${activos}</div></div>
-        <div class="card"><small style="color:#64748b;">Nuevas cotizaciones</small><div class="kpi-val" style="color:#0f172a;">${nuevas}</div></div>
-      </div>
-      <div class="grid-12" style="margin-top:24px;">
-        <div class="card col-7">
-          <h2 style="font-size:1.05rem;">Balance financiero actual</h2>
-          <p style="font-size:0.8rem;color:#64748b;margin-top:4px;">Cobrado vs Pendiente en USD</p>
-          <div class="bar-chart" style="margin-top:16px;">
-            <div class="bar-group">
-              <div class="bar-pair"><div class="bar-col paid" style="height:${paidH}%;"></div></div>
-              <span class="bar-lbl">Cobrado (${money(cobrado)})</span>
-            </div>
-            <div class="bar-group">
-              <div class="bar-pair"><div class="bar-col pending" style="height:${pendH}%;"></div></div>
-              <span class="bar-lbl">Pendiente (${money(pendiente)})</span>
-            </div>
-          </div>
-        </div>
-        <div class="card col-5">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-            <h2 style="font-size:1.05rem;">Últimas cotizaciones</h2>
-            <button type="button" class="text-link" data-tab="leads">Ver todas →</button>
-          </div>
-          ${
-            state.leads.length
-              ? state.leads
-                  .slice(0, 5)
-                  .map(
-                    (l) => `
-                  <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #e2e8f0;">
-                    <div><strong style="font-size:0.9rem;color:#0f172a;">${esc(l.name)}</strong><div style="font-size:0.76rem;color:#64748b;">${esc(l.plan_name)} · <span class="${statusCls(l.status)}">${esc(l.status)}</span></div></div>
-                    <span class="tabular" style="color:#1d4ed8;font-weight:700;">${l.estimated_total > 0 ? money(l.estimated_total) : '—'}</span>
-                  </div>`,
-                  )
-                  .join('')
-              : '<p style="padding:24px 0;text-align:center;color:#64748b;">Sin solicitudes aún.</p>'
-          }
-        </div>
-      </div>`;
-  }
-
-  function renderPortfolioTab() {
-    return `
-      <div class="grid-3">
-        ${state.portfolio
+      <div class="bar-chart">
+        ${buckets
           .map(
-            (p) => `
-          <div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;">
-            <div class="img-preview-box" style="border:none;border-radius:0;">
-              ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.title)}" />` : '<span>Sin imagen</span>'}
+            (val, i) => `
+          <div class="bar-col">
+            <span class="tabular muted-text" style="font-size:0.76rem;">${val}</span>
+            <div class="bar-track">
+              <div class="bar-fill" style="height:${Math.round((val / maxVal) * 100)}%;"></div>
             </div>
-            <div style="padding:18px;display:flex;flex-direction:column;flex:1;">
-              <small style="color:#64748b;">${esc(p.category)} · ${esc(p.year)}</small>
-              <h3 style="font-size:1.05rem;margin-top:6px;">${esc(p.title)}</h3>
-              <p style="font-size:0.8rem;color:#64748b;margin-top:8px;flex:1;">${esc(p.summary)}</p>
-              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
-                <button type="button" class="btn btn-ghost btn-sm" data-edit-port="${p.id}">Editar / Imagen</button>
-                <button type="button" class="icon-btn danger" data-del-port="${p.id}">✕</button>
-              </div>
-            </div>
+            <span class="muted-text" style="font-size:0.74rem;">${labels[i]}</span>
           </div>`,
           )
           .join('')}
       </div>`;
   }
 
-  function renderPlansTab() {
+  function viewResumen() {
+    const uniqueVisitors = new Set(state.visits.map((v) => v.visitor_id)).size;
+    const disabledCount = state.orders.filter((o) => o.site_disabled).length;
+    const inDevCount = state.orders.filter((o) => o.status === 'En proceso de desarrollo').length;
+
     return `
-      <div class="grid-3">
-        ${state.plans
-          .map(
-            (p) => `
-          <div class="card ${p.featured ? 'card-featured' : ''}">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-              <h3 style="font-size:1.2rem;">${esc(p.name)}</h3>
-              <div style="display:flex;gap:6px;">
-                <button type="button" class="btn btn-ghost btn-sm" data-edit-plan="${p.id}">Editar</button>
-                <button type="button" class="icon-btn danger" data-del-plan="${p.id}">✕</button>
-              </div>
-            </div>
-            <p style="font-size:0.82rem;color:#64748b;margin-top:8px;">${esc(p.tagline)}</p>
-            <div class="grid-2" style="gap:10px;margin-top:16px;background:#070c17;padding:12px;border-radius:10px;border:1px solid var(--border);">
-              <div><small style="color:#64748b;">Proyecto</small><div class="tabular" style="font-size:1.35rem;font-weight:700;color:#0f172a;">${money(p.project_price)}</div></div>
-              <div><small style="color:#64748b;">Mensual</small><div class="tabular" style="font-size:1.35rem;font-weight:700;color:#1d4ed8;">${money(p.monthly_price)}</div></div>
-            </div>
-          </div>`,
-          )
-          .join('')}
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span>Visitas reales del mes</span>
+          <strong class="tabular">${state.visits.length}</strong>
+          <small class="muted-text">${uniqueVisitors} visitantes únicos</small>
+        </div>
+        <div class="kpi-card">
+          <span>Clientes registrados</span>
+          <strong class="tabular">${state.accounts.length}</strong>
+          <small class="muted-text">Cuentas reales en Supabase</small>
+        </div>
+        <div class="kpi-card">
+          <span>En desarrollo</span>
+          <strong class="tabular">${inDevCount}</strong>
+          <small class="muted-text">${state.orders.length} solicitudes totales</small>
+        </div>
+        <div class="kpi-card">
+          <span>Webs deshabilitadas</span>
+          <strong class="tabular ${disabledCount > 0 ? 'status-warn' : ''}">${disabledCount}</strong>
+          <small class="muted-text">Control por pago vencido</small>
+        </div>
       </div>
-      <div style="margin-top:36px;padding-top:24px;border-top:1px solid var(--border);">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-          <h2 style="font-size:1.15rem;">Complementos del cotizador</h2>
-          <button type="button" class="btn btn-ghost btn-sm" id="btnNewAddon">+ Agregar complemento</button>
+
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h2 style="font-size:1.1rem;margin-bottom:4px;">Tráfico real del mes actual</h2>
+          <p class="muted-text" style="font-size:0.83rem;">Registrado directamente desde las visitas reales de tu web (0% datos ficticios).</p>
+          ${renderVisitsChart()}
         </div>
-        <div class="grid-4">
-          ${state.addons
-            .map(
-              (a) => `
-            <div class="card" style="padding:18px;">
-              <div style="display:flex;justify-content:space-between;gap:8px;">
-                <strong style="font-size:0.9rem;color:#0f172a;">${esc(a.name)}</strong>
-                <span class="tabular" style="color:#1d4ed8;font-weight:700;">+${money(a.price)}</span>
-              </div>
-              <p style="font-size:0.78rem;color:#64748b;margin-top:6px;">${esc(a.description)}</p>
-              <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px;">
-                <button type="button" class="btn btn-ghost btn-sm" data-edit-addon="${a.id}">Editar</button>
-                <button type="button" class="icon-btn danger" data-del-addon="${a.id}">✕</button>
-              </div>
-            </div>`,
-            )
-            .join('')}
+
+        <div class="card">
+          <h2 style="font-size:1.1rem;margin-bottom:12px;">Solicitudes recientes</h2>
+          ${state.orders.length
+            ? state.orders.slice(0, 5).map((o) => `
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--adm-border);">
+                <div style="min-width:0;">
+                  <strong class="strong-text" style="font-size:0.9rem;display:block;">${esc(o.client_name)} · ${esc(o.service_name)}</strong>
+                  <small class="muted-text">${esc(o.client_email)} · ${esc(fmtDate(o.created_at))}</small>
+                </div>
+                <span class="${statusCls(o.status, o.site_disabled)}" style="font-size:0.78rem;white-space:nowrap;">
+                  ${o.site_disabled ? 'Web suspendida' : esc(o.status)}
+                </span>
+              </div>`).join('')
+            : `<p class="muted-text" style="font-size:0.88rem;">Sin solicitudes registradas todavía.</p>`}
         </div>
       </div>`;
   }
 
-  function renderLeadsTab() {
+  function viewOrders() {
+    if (!state.orders.length) {
+      return `<div class="card"><p class="muted-text">Cuando un visitante solicite un Entorno Digital o servicio en la web, aparecerá aquí para que inicies desarrollo, marques concluido (arrancando los 30 días), envíes notificaciones o deshabilites la web.</p></div>`;
+    }
     return `
       <div class="table-wrap">
-        <table>
-          <thead><tr><th>Prospecto</th><th>Origen</th><th>Plan</th><th class="text-right">Total</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Cliente / Servicio</th>
+              <th>Estado</th>
+              <th>Entrega / Ciclo 30+5</th>
+              <th>Web del cliente</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
           <tbody>
-            ${
-              state.leads.length
-                ? state.leads
-                    .map(
-                      (l) => `
-                  <tr>
-                    <td><strong style="color:#0f172a;">${esc(l.name)}</strong><div style="font-size:0.76rem;color:#64748b;">${esc(l.email)} ${l.company ? '· ' + esc(l.company) : ''}</div></td>
-                    <td style="text-transform:capitalize;color:#334155;">${esc(l.source)}</td>
-                    <td>${esc(l.plan_name)}</td>
-                    <td class="text-right tabular" style="color:#0f172a;font-weight:600;">${l.estimated_total > 0 ? money(l.estimated_total) : '—'}</td>
-                    <td><span class="${statusCls(l.status)}">${esc(l.status)}</span></td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-ghost btn-sm" data-view-lead="${l.id}">Ver</button>
-                      <button type="button" class="icon-btn danger" data-del-lead="${l.id}">✕</button>
-                    </td>
-                  </tr>`,
-                    )
-                    .join('')
-                : '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:32px;">Aún no hay cotizaciones.</td></tr>'
-            }
-          </tbody>
-        </table>
-      </div>`;
-  }
-
-  function renderClientsTab() {
-    return `
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Cliente</th><th>Correo / Teléfono</th><th>Sector</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
-          <tbody>
-            ${
-              state.clients.length
-                ? state.clients
-                    .map(
-                      (c) => `
-                  <tr>
-                    <td><strong style="color:#0f172a;">${esc(c.name)}</strong><div style="font-size:0.76rem;color:#64748b;">${esc(c.company || 'Independiente')}</div></td>
-                    <td style="font-size:0.82rem;">${esc(c.email)}<div style="color:#64748b;">${esc(c.phone)}</div></td>
-                    <td>${esc(c.sector || '—')}</td>
-                    <td><span class="${statusCls(c.status)}">${esc(c.status)}</span></td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-ghost btn-sm" data-edit-client="${c.id}">Editar</button>
-                      <button type="button" class="icon-btn danger" data-del-client="${c.id}">✕</button>
-                    </td>
-                  </tr>`,
-                    )
-                    .join('')
-                : '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:32px;">No hay clientes registrados.</td></tr>'
-            }
-          </tbody>
-        </table>
-      </div>`;
-  }
-
-  function renderProjectsTab() {
-    return `
-      <div class="grid-2">
-        ${
-          state.projects.length
-            ? state.projects
-                .map(
-                  (p) => `
-              <div class="card">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
-                  <div>
-                    <small class="${statusCls(p.status)}">${esc(p.status)} · ${esc(p.plan)}</small>
-                    <h3 style="font-size:1.1rem;margin-top:4px;">${esc(p.title)}</h3>
-                  </div>
-                  <div style="display:flex;gap:6px;">
-                    <button type="button" class="btn btn-ghost btn-sm" data-edit-proj="${p.id}">Editar</button>
-                    <button type="button" class="icon-btn danger" data-del-proj="${p.id}">✕</button>
-                  </div>
-                </div>
-                <div style="margin-top:16px;">
-                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;margin-bottom:6px;">
-                    <span style="color:#64748b;">Avance</span><span class="tabular">${Number(p.progress)}%</span>
-                  </div>
-                  <div class="progress-track"><div class="progress-fill" style="width:${Number(p.progress)}%;"></div></div>
-                </div>
-                <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-top:16px;padding-top:12px;border-top:1px solid var(--border);color:#64748b;">
-                  <span>Cobrado: <strong class="tabular status-ok">${money(p.paid_amount)}</strong></span>
-                  <span>Presupuesto: <strong class="tabular" style="color:#0f172a;">${money(p.budget)}</strong></span>
-                </div>
-              </div>`,
-                )
-                .join('')
-            : '<div class="card" style="grid-column:span 2;text-align:center;color:#64748b;">No hay proyectos activos.</div>'
-        }
-      </div>`;
-  }
-
-  function renderPaymentsTab() {
-    return `
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Concepto</th><th>Método</th><th class="text-right">Monto</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
-          <tbody>
-            ${
-              state.payments.length
-                ? state.payments
-                    .map(
-                      (p) => `
-                  <tr>
-                    <td><strong style="color:#0f172a;">${esc(p.concept)}</strong><div style="font-size:0.76rem;color:#64748b;">${esc(p.paid_date || '')}</div></td>
-                    <td>${esc(p.method)}</td>
-                    <td class="text-right tabular" style="color:#0f172a;font-weight:700;">${money(p.amount)}</td>
-                    <td><span class="${statusCls(p.status)}">${esc(p.status)}</span></td>
-                    <td class="text-right">
-                      <button type="button" class="btn btn-ghost btn-sm" data-toggle-pay="${p.id}">
-                        ${p.status === 'Pagado' ? 'Marcar pendiente' : 'Marcar pagado'}
+            ${state.orders.map((o) => {
+              const left = daysLeft(o.due_at);
+              const gLeft = daysLeft(o.grace_until);
+              let cycle = 'Pendiente de entrega';
+              if (o.completed_at) {
+                if (left > 0) cycle = 'Entregado ' + fmtDate(o.completed_at) + ' · ' + left + ' d restantes';
+                else if (gLeft !== null && gLeft >= 0) cycle = 'Gracia: ' + gLeft + ' d restantes';
+                else cycle = 'Vencido (' + fmtDate(o.grace_until) + ')';
+              }
+              return `
+                <tr>
+                  <td>
+                    <strong class="strong-text">${esc(o.client_name)}</strong>
+                    <div class="muted-text" style="font-size:0.78rem;">${esc(o.client_email)} · ${esc(o.service_name)}</div>
+                    ${o.payment_ref ? `<div class="tabular muted-text" style="font-size:0.75rem;">Ref. Pago Móvil: ${esc(o.payment_ref)}</div>` : ''}
+                  </td>
+                  <td>
+                    <span class="${statusCls(o.status, o.site_disabled)}">${o.site_disabled ? 'Deshabilitada' : esc(o.status)}</span>
+                  </td>
+                  <td class="tabular" style="font-size:0.8rem;">${esc(cycle)}</td>
+                  <td style="font-size:0.78rem;">
+                    ${o.site_slug ? `<div>Slug: <code>${esc(o.site_slug)}</code></div>` : '—'}
+                    ${o.site_url ? `<a href="${esc(o.site_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--adm-accent);">Abrir web ↗</a>` : ''}
+                  </td>
+                  <td>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <button type="button" class="btn btn-outline btn-sm" data-ord-dev="${o.id}">En desarrollo</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-ord-done="${o.id}">Concluir (30d)</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-ord-msg="${o.id}">Notificar</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-ord-cfg="${o.id}">Web</button>
+                      <button type="button" class="btn ${o.site_disabled ? 'btn-primary' : 'btn-danger'} btn-sm" data-ord-toggle="${o.id}">
+                        ${o.site_disabled ? 'Reactivar web' : 'Deshabilitar web'}
                       </button>
-                      <button type="button" class="icon-btn danger" data-del-pay="${p.id}">✕</button>
-                    </td>
-                  </tr>`,
-                    )
-                    .join('')
-                : '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:32px;">No hay pagos registrados.</td></tr>'
-            }
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')}
           </tbody>
         </table>
+      </div>`;
+  }
+
+  function viewAccounts() {
+    if (!state.accounts.length) {
+      return `<div class="card"><p class="muted-text">Aún no hay clientes registrados. Cuando alguien cree una cuenta desde la cabecera de tu web o solicite un servicio con sesión iniciada, aparecerá automáticamente aquí.</p></div>`;
+    }
+    return `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Correo</th>
+              <th>Teléfono</th>
+              <th>Marca / Empresa</th>
+              <th>Registro</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.accounts.map((a) => `
+              <tr>
+                <td><strong class="strong-text">${esc(a.full_name || 'Cliente')}</strong></td>
+                <td>${esc(a.email)}</td>
+                <td class="tabular">${esc(a.phone || '—')}</td>
+                <td>${esc(a.company || '—')}</td>
+                <td class="tabular">${esc(fmtDate(a.created_at))}</td>
+                <td>
+                  <button type="button" class="btn btn-outline btn-sm" data-acc-notify="${a.id}">Enviar notificación</button>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function viewPlans() {
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+        <p class="muted-text" style="font-size:0.9rem;">
+          Todo lo que edites aquí actualiza <strong>en tiempo real el carrusel de Entornos Digitales</strong> en la web principal.
+        </p>
+        <button type="button" class="btn btn-primary btn-sm" id="addPlanBtn">+ Agregar plan al carrusel</button>
+      </div>
+      <div class="grid-3">
+        ${state.plans.map((p) => `
+          <article class="card" style="display:flex;flex-direction:column;">
+            <div class="meta-line">
+              <span style="color:var(--adm-accent);font-weight:600;">${esc(p.slots_label || 'Cupos abiertos')}</span>
+            </div>
+            <h3 style="margin-top:8px;font-size:1.18rem;">${esc(p.name)}</h3>
+            <p class="muted-text" style="font-size:0.84rem;margin-top:6px;">${esc(p.tagline)}</p>
+            <div class="tabular strong-text" style="font-size:1.9rem;font-weight:700;margin-top:14px;">${money(p.monthly_price)}<span class="muted-text" style="font-size:0.85rem;font-weight:400;"> /mes</span></div>
+            <p class="muted-text" style="font-size:0.78rem;margin-top:4px;">${esc(p.trial_label || 'Primer mes gratis ($0,00 USD)')}</p>
+            <div style="margin-top:auto;padding-top:16px;display:flex;gap:8px;">
+              <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-plan="${p.id}">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-plan="${p.id}">Borrar</button>
+            </div>
+          </article>`).join('')}
+      </div>`;
+  }
+
+  function viewLeads() {
+    if (!state.leads.length) return `<div class="card"><p class="muted-text">No hay leads registrados.</p></div>`;
+    return `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Contacto</th><th>Origen</th><th>Plan / Servicio</th><th>Total ref.</th><th>Estado</th><th>Acción</th></tr>
+          </thead>
+          <tbody>
+            ${state.leads.map((l) => `
+              <tr>
+                <td>
+                  <strong class="strong-text">${esc(l.name)}</strong>
+                  <div class="muted-text" style="font-size:0.78rem;">${esc(l.email)} · ${esc(l.phone || '—')}</div>
+                </td>
+                <td>${esc(l.source)}</td>
+                <td>${esc(l.plan_name)}</td>
+                <td class="tabular">${l.estimated_total ? money(l.estimated_total) : '—'}</td>
+                <td><span class="${statusCls(l.status)}">${esc(l.status)}</span></td>
+                <td>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-lead-view="${l.id}">Ver</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-lead-del="${l.id}">Borrar</button>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function viewPortfolio() {
+    return `
+      <div style="display:flex;justify-content:flex-end;margin-bottom:16px;">
+        <button type="button" class="btn btn-primary btn-sm" id="addPortBtn">+ Agregar proyecto</button>
+      </div>
+      <div class="grid-3">
+        ${state.portfolio.map((p) => `
+          <article class="card" style="display:flex;flex-direction:column;">
+            ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.title)}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:12px;" />` : ''}
+            <small class="muted-text">${esc(p.category)} · ${esc(p.year)}</small>
+            <h3 style="margin-top:4px;font-size:1.06rem;">${esc(p.title)}</h3>
+            <p class="muted-text" style="font-size:0.84rem;margin-top:6px;flex:1;">${esc(p.summary)}</p>
+            <div style="display:flex;gap:8px;margin-top:14px;">
+              <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-port="${p.id}">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-port="${p.id}">Borrar</button>
+            </div>
+          </article>`).join('')}
       </div>`;
   }
 
   function render() {
-    if (!sb) return renderSetupPending();
-    if (!state.user) return renderLogin();
+    applyTheme();
+    if (!state.user) { renderLogin(); return; }
 
-    const tabs = [
-      ['resumen', 'Resumen', ''],
-      ['leads', 'Cotizaciones', state.leads.filter((l) => l.status === 'Nueva').length],
-      ['portafolio', 'Portafolio & Fotos', state.portfolio.length],
-      ['planes', 'Planes & Precios', state.plans.length],
-      ['clientes', 'Clientes', state.clients.length],
-      ['proyectos', 'Proyectos', state.projects.length],
-      ['pagos', 'Pagos', state.payments.length],
-    ];
+    const titles = {
+      resumen: 'Resumen en tiempo real',
+      orders: 'Solicitudes y Ciclo 30+5',
+      accounts: 'Clientes registrados',
+      plans: 'Carrusel y Planes',
+      leads: 'Leads y Contactos',
+      portfolio: 'Portafolio y Fotos',
+    };
 
     let body = '';
-    if (state.tab === 'resumen') body = renderSummary();
-    if (state.tab === 'leads') body = renderLeadsTab();
-    if (state.tab === 'portafolio') body = renderPortfolioTab();
-    if (state.tab === 'planes') body = renderPlansTab();
-    if (state.tab === 'clientes') body = renderClientsTab();
-    if (state.tab === 'proyectos') body = renderProjectsTab();
-    if (state.tab === 'pagos') body = renderPaymentsTab();
-
-    let actionBtn = '';
-    if (state.tab === 'portafolio') actionBtn = '<button type="button" class="btn btn-primary btn-sm" id="btnNewPort">+ Agregar proyecto</button>';
-    if (state.tab === 'planes') actionBtn = '<button type="button" class="btn btn-primary btn-sm" id="btnNewPlan">+ Nuevo plan</button>';
-    if (state.tab === 'clientes') actionBtn = '<button type="button" class="btn btn-primary btn-sm" id="btnNewClient">+ Nuevo cliente</button>';
-    if (state.tab === 'proyectos') actionBtn = '<button type="button" class="btn btn-primary btn-sm" id="btnNewProj">+ Nuevo proyecto</button>';
-    if (state.tab === 'pagos') actionBtn = '<button type="button" class="btn btn-primary btn-sm" id="btnNewPay">+ Registrar pago</button>';
-
-    const currentLabel = tabs.find((t) => t[0] === state.tab)?.[1] || 'Resumen';
+    if (state.tab === 'orders') body = viewOrders();
+    else if (state.tab === 'accounts') body = viewAccounts();
+    else if (state.tab === 'plans') body = viewPlans();
+    else if (state.tab === 'leads') body = viewLeads();
+    else if (state.tab === 'portfolio') body = viewPortfolio();
+    else body = viewResumen();
 
     root.innerHTML = `
       <div class="admin-shell">
-        <aside class="admin-sidebar">
-          <a class="brand" href="index.html">Appex <span class="accent">Studio</span></a>
-          <p style="font-size:0.74rem;color:#64748b;margin-top:6px;">${esc(state.user.email)}</p>
-          <nav class="admin-nav">
-            ${tabs
-              .map(
-                ([id, label, count]) => `
-              <button type="button" class="${state.tab === id ? 'active' : ''}" data-tab="${id}">
-                <span>${esc(label)}</span>
-                ${count ? `<span class="tabular" style="font-size:0.74rem;">${count}</span>` : ''}
-              </button>`,
-              )
-              .join('')}
-          </nav>
-          <div style="margin-top:auto;padding-top:20px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
-            <a class="btn btn-ghost btn-sm btn-full" href="index.html">← Ver sitio web</a>
-            <button type="button" class="btn btn-ghost btn-sm btn-full" id="btnLogout">Cerrar sesión</button>
+        <aside class="admin-side">
+          <div class="brand"><span>Appex Admin</span></div>
+          <button type="button" class="admin-nav-btn ${state.tab === 'resumen' ? 'active' : ''}" data-tab="resumen">Resumen y visitas</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'orders' ? 'active' : ''}" data-tab="orders">Solicitudes (${state.orders.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'accounts' ? 'active' : ''}" data-tab="accounts">Clientes (${state.accounts.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'plans' ? 'active' : ''}" data-tab="plans">Carrusel y Planes</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'leads' ? 'active' : ''}" data-tab="leads">Leads (${state.leads.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'portfolio' ? 'active' : ''}" data-tab="portfolio">Portafolio</button>
+          <div style="margin-top:auto;padding-top:18px;display:flex;flex-direction:column;gap:8px;">
+            <a class="admin-nav-btn" href="index.html">← Ver sitio web</a>
+            <button type="button" class="admin-nav-btn" id="adminLogoutBtn">Cerrar sesión</button>
           </div>
         </aside>
+
         <main class="admin-main">
-          <div class="admin-topbar">
+          <div class="admin-top">
             <div>
-              <h1 style="font-size:1.65rem;">${esc(currentLabel)}</h1>
-              <p style="font-size:0.78rem;color:#64748b;">Conectado en tiempo real a Supabase</p>
+              <h1>${esc(titles[state.tab])}</h1>
+              <p class="muted-text" style="font-size:0.86rem;">Conectado como ${esc(state.user.email || '')}</p>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;">
-              <button type="button" class="btn btn-ghost btn-sm" id="btnRefresh">Actualizar</button>
-              ${actionBtn}
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              <button type="button" class="btn btn-outline btn-sm" id="toggleThemeBtn">
+                ${state.theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" id="refreshBtn">Actualizar</button>
             </div>
           </div>
-          ${state.error ? `<div class="alert alert-error">${esc(state.error)}</div>` : ''}
-          ${state.notice ? `<div class="alert alert-ok">${esc(state.notice)}</div>` : ''}
+
+          ${state.v2Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v2.sql</strong> en tu SQL Editor de Supabase para habilitar clientes registrados, notificaciones, ciclo de 30+5 días, bloqueo web y visitas reales del mes.</div>` : ''}
+          ${state.error ? `<div class="alert alert-error" style="margin-bottom:16px;">${esc(state.error)}</div>` : ''}
+          ${state.notice ? `<div class="alert alert-ok" style="margin-bottom:16px;">${esc(state.notice)}</div>` : ''}
+
           ${body}
         </main>
       </div>`;
@@ -540,373 +564,332 @@
     bindEvents();
   }
 
-  function openPortfolioEditor(item) {
-    const isEdit = Boolean(item);
-    let currentUrl = item?.image_url || '';
+  function openPlanModal(plan = null) {
     openModal({
-      title: isEdit ? 'Editar proyecto e imagen' : 'Nuevo proyecto del portafolio',
+      title: plan ? 'Editar plan del carrusel' : 'Nuevo plan del carrusel',
       size: 'lg',
       bodyHtml: `
-        <form id="portForm">
-          <div class="grid-12" style="gap:16px;margin-bottom:18px;padding:16px;border-radius:12px;border:1px solid var(--border);background:#080e1a;">
-            <div class="col-5">
-              <div class="img-preview-box" id="portPreview">${currentUrl ? `<img src="${esc(currentUrl)}" alt="" />` : 'Vista previa'}</div>
-            </div>
-            <div class="col-7" style="display:flex;flex-direction:column;justify-content:center;gap:10px;">
-              <label class="btn btn-primary btn-sm" style="width:fit-content;">
-                Subir imagen a Supabase Storage
-                <input type="file" accept="image/*" id="portFile" class="sr-only" />
-              </label>
-              <div class="field" style="margin:0;">
-                <label>O pega la URL de la imagen</label>
-                <input class="input" name="image_url" id="portUrlInput" value="${esc(currentUrl)}" placeholder="https://..." />
-              </div>
-              <small id="uploadStatus" style="color:#64748b;"></small>
-            </div>
+        <form id="planForm" class="form-grid">
+          <div class="field">
+            <label for="pfName">Nombre del plan *</label>
+            <input id="pfName" name="name" class="input" required value="${esc(plan ? plan.name : '')}" placeholder="Entorno Básico" />
           </div>
-          <div class="grid-2" style="gap:14px;">
-            <div class="field"><label>Título *</label><input class="input" required name="title" value="${esc(item?.title || '')}" /></div>
-            <div class="field"><label>Cliente</label><input class="input" name="client" value="${esc(item?.client || '')}" /></div>
-            <div class="field"><label>Categoría</label>
-              <select class="select" name="category">
-                ${['E-Commerce', 'Sitio Corporativo', 'Landing Page', 'Plataforma & Cloud']
-                  .map((c) => `<option value="${c}" ${item?.category === c ? 'selected' : ''}>${c}</option>`)
-                  .join('')}
-              </select>
-            </div>
-            <div class="field"><label>Año</label><input class="input" name="year" value="${esc(item?.year || '2026')}" /></div>
-            <div class="field"><label>Métrica principal</label><input class="input" name="highlight_metric" value="${esc(item?.highlight_metric || '')}" /></div>
-            <div class="field"><label>Métrica secundaria</label><input class="input" name="secondary_metric" value="${esc(item?.secondary_metric || '')}" /></div>
+          <div class="field">
+            <label for="pfPrice">Precio mensual USD *</label>
+            <input id="pfPrice" name="monthly_price" type="number" min="0" class="input tabular" required value="${esc(plan ? plan.monthly_price : 5)}" />
           </div>
-          <div class="field"><label>Resumen</label><textarea class="textarea" name="summary">${esc(item?.summary || '')}</textarea></div>
-          <div class="grid-2" style="gap:14px;">
-            <div class="field"><label>El reto</label><textarea class="textarea" name="challenge">${esc(item?.challenge || '')}</textarea></div>
-            <div class="field"><label>Solución</label><textarea class="textarea" name="solution">${esc(item?.solution || '')}</textarea></div>
-            <div class="field"><label>Tecnologías (una por línea)</label><textarea class="textarea" name="stack">${esc(item?.stack || '')}</textarea></div>
-            <div class="field"><label>Resultados (uno por línea)</label><textarea class="textarea" name="results">${esc(item?.results || '')}</textarea></div>
+          <div class="field full">
+            <label for="pfTagline">Descripción corta *</label>
+            <input id="pfTagline" name="tagline" class="input" required value="${esc(plan ? plan.tagline : '')}" />
           </div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-ghost" id="mCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Guardar proyecto</button>
+          <div class="field">
+            <label for="pfSlots">Etiqueta de cupos</label>
+            <input id="pfSlots" name="slots_label" class="input" value="${esc(plan ? plan.slots_label || '' : '15/15 cupos · Mensual')}" />
+          </div>
+          <div class="field">
+            <label for="pfTrial">Texto de prueba / mes gratis</label>
+            <input id="pfTrial" name="trial_label" class="input" value="${esc(plan ? plan.trial_label || '' : 'Primer mes gratis ($0,00 USD)')}" />
+          </div>
+          <div class="field">
+            <label for="pfStorage">Cuota de almacenamiento</label>
+            <input id="pfStorage" name="storage_quota" class="input" value="${esc(plan ? plan.storage_quota || '' : '5 GB')}" />
+          </div>
+          <div class="field">
+            <label for="pfSubs">Sub-administradores</label>
+            <input id="pfSubs" name="subadmins" type="number" min="1" class="input tabular" value="${esc(plan ? plan.subadmins || 3 : 3)}" />
+          </div>
+          <div class="field full">
+            <label for="pfFeatures">Beneficios (uno por línea) *</label>
+            <textarea id="pfFeatures" name="features" class="textarea" rows="6" required>${esc(plan ? plan.features || '' : '')}</textarea>
+          </div>
+          <label class="checkbox-row full">
+            <input type="checkbox" name="featured" ${plan && plan.featured ? 'checked' : ''} />
+            <span>Marcar como plan destacado en el carrusel</span>
+          </label>
+          <div class="full" style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="pfCancel">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar cambios en vivo</button>
           </div>
         </form>`,
     });
-
-    document.getElementById('mCancel').onclick = closeModal;
-    const urlInput = document.getElementById('portUrlInput');
-    const preview = document.getElementById('portPreview');
-    const status = document.getElementById('uploadStatus');
-
-    urlInput.oninput = () => {
-      currentUrl = urlInput.value.trim();
-      preview.innerHTML = currentUrl ? `<img src="${esc(currentUrl)}" alt="" />` : 'Vista previa';
+    document.getElementById('pfCancel').onclick = closeModal;
+    document.getElementById('planForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const price = Math.max(0, Number(fd.get('monthly_price')) || 0);
+      const payload = {
+        name: String(fd.get('name') || '').trim(),
+        monthly_price: price,
+        project_price: price,
+        tagline: String(fd.get('tagline') || '').trim(),
+        slots_label: String(fd.get('slots_label') || '').trim(),
+        trial_label: String(fd.get('trial_label') || '').trim(),
+        storage_quota: String(fd.get('storage_quota') || '').trim(),
+        subadmins: Math.max(1, Number(fd.get('subadmins')) || 3),
+        features: String(fd.get('features') || '').trim(),
+        featured: Boolean(fd.get('featured')),
+      };
+      const res = plan
+        ? await sb.from('agency_plans').update(payload).eq('id', plan.id)
+        : await sb.from('agency_plans').insert([{ ...payload, plan_key: 'entorno-' + slugify(payload.name), sort_order: state.plans.length + 1 }]);
+      if (res.error) { state.error = res.error.message; render(); return; }
+      closeModal();
+      await loadAll();
+      toast('Carrusel actualizado en vivo.');
     };
+  }
 
-    document.getElementById('portFile').onchange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      status.textContent = 'Subiendo imagen a Supabase Storage...';
+  function openNotifyModal({ user_id, client_email, order_id = null, defaultTitle = 'Actualización de tu proyecto', defaultMsg = '' }) {
+    openModal({
+      title: 'Enviar notificación al cliente',
+      desc: client_email,
+      size: 'sm',
+      bodyHtml: `
+        <form id="notifyForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label for="nfTitle">Título *</label>
+            <input id="nfTitle" name="title" class="input" required value="${esc(defaultTitle)}" />
+          </div>
+          <div class="field">
+            <label for="nfMsg">Mensaje *</label>
+            <textarea id="nfMsg" name="message" class="textarea" required>${esc(defaultMsg)}</textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Enviar notificación ahora</button>
+        </form>`,
+    });
+    document.getElementById('notifyForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
       try {
-        const publicUrl = await uploadToStorage(file);
-        currentUrl = publicUrl;
-        urlInput.value = publicUrl;
-        preview.innerHTML = `<img src="${esc(publicUrl)}" alt="" />`;
-        status.textContent = 'Imagen subida correctamente.';
+        await sendNotification({
+          user_id, client_email, order_id,
+          title: String(fd.get('title') || '').trim(),
+          message: String(fd.get('message') || '').trim(),
+        });
+        closeModal();
+        toast('Notificación enviada al cliente.');
       } catch (err) {
-        status.textContent = err.message;
+        state.error = err.message;
+        render();
       }
     };
+  }
 
+  function openSiteConfigModal(order) {
+    openModal({
+      title: 'Configurar web del cliente',
+      desc: order.client_name + ' · ' + order.service_name,
+      size: 'sm',
+      bodyHtml: `
+        <form id="siteCfgForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label for="scSlug">Identificador / Slug único</label>
+            <input id="scSlug" name="site_slug" class="input tabular" value="${esc(order.site_slug || slugify(order.company || order.client_name))}" />
+            <small class="muted-text">Para verificar bloqueo en vivo: <code>?site_slug=${esc(order.site_slug || 'mi-negocio')}</code></small>
+          </div>
+          <div class="field">
+            <label for="scUrl">URL pública de la web del cliente</label>
+            <input id="scUrl" name="site_url" type="url" class="input" placeholder="https://ejemplo.com" value="${esc(order.site_url || '')}" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Guardar configuración</button>
+        </form>`,
+    });
+    document.getElementById('siteCfgForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const { error } = await sb.from('client_orders').update({
+        site_slug: slugify(String(fd.get('site_slug') || '')),
+        site_url: String(fd.get('site_url') || '').trim(),
+      }).eq('id', order.id);
+      if (error) { state.error = error.message; render(); return; }
+      closeModal();
+      await loadAll();
+      toast('Configuración web guardada.');
+    };
+  }
+
+  function openPortModal(item = null) {
+    openModal({
+      title: item ? 'Editar proyecto' : 'Nuevo proyecto',
+      size: 'sm',
+      bodyHtml: `
+        <form id="portForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field"><label>Título *</label><input name="title" class="input" required value="${esc(item ? item.title : '')}" /></div>
+          <div class="field"><label>Categoría</label><input name="category" class="input" value="${esc(item ? item.category : 'Sistemas Digitales')}" /></div>
+          <div class="field"><label>Resumen *</label><textarea name="summary" class="textarea" required>${esc(item ? item.summary : '')}</textarea></div>
+          <div class="field"><label>URL imagen (o sube archivo abajo)</label><input name="image_url" id="portImgUrl" class="input" value="${esc(item ? item.image_url : '')}" /></div>
+          <div class="field"><label>Subir imagen a Supabase Storage</label><input type="file" id="portFile" accept="image/*" /></div>
+          <button type="submit" class="btn btn-primary btn-full">Guardar proyecto</button>
+        </form>`,
+    });
+    const fileInp = document.getElementById('portFile');
+    fileInp.onchange = async () => {
+      const f = fileInp.files && fileInp.files[0];
+      if (!f) return;
+      try {
+        const url = await uploadToStorage(f);
+        document.getElementById('portImgUrl').value = url;
+        toast('Imagen subida correctamente.');
+      } catch (err) {
+        state.error = err.message;
+        render();
+      }
+    };
     document.getElementById('portForm').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const payload = {
         title: String(fd.get('title') || '').trim(),
-        client: String(fd.get('client') || '').trim(),
-        category: String(fd.get('category') || 'Sitio Corporativo'),
-        year: String(fd.get('year') || '2026').trim(),
-        highlight_metric: String(fd.get('highlight_metric') || '').trim(),
-        secondary_metric: String(fd.get('secondary_metric') || '').trim(),
-        image_url: String(fd.get('image_url') || '').trim(),
+        category: String(fd.get('category') || 'Sistemas Digitales').trim(),
         summary: String(fd.get('summary') || '').trim(),
-        challenge: String(fd.get('challenge') || '').trim(),
-        solution: String(fd.get('solution') || '').trim(),
-        stack: String(fd.get('stack') || '').trim(),
-        results: String(fd.get('results') || '').trim(),
+        image_url: String(fd.get('image_url') || '').trim(),
+        year: '2026',
       };
-      const res = isEdit
+      const res = item
         ? await sb.from('portfolio_items').update(payload).eq('id', item.id)
-        : await sb.from('portfolio_items').insert([{ ...payload, slug: slugify(payload.title), sort_order: state.portfolio.length + 1 }]);
-      if (res.error) {
-        state.error = res.error.message;
-        render();
-        return;
-      }
-      closeModal();
-      await loadAll();
-      toast(isEdit ? 'Proyecto actualizado.' : 'Proyecto agregado al portafolio.');
-    };
-  }
-
-  function openPlanEditor(plan) {
-    const isEdit = Boolean(plan);
-    openModal({
-      title: isEdit ? 'Editar plan: ' + plan.name : 'Nuevo plan',
-      bodyHtml: `
-        <form id="planForm">
-          <div class="grid-2" style="gap:14px;">
-            <div class="field"><label>Nombre *</label><input class="input" required name="name" value="${esc(plan?.name || '')}" /></div>
-            <div class="field"><label>Entrega</label><input class="input" name="delivery_days" value="${esc(plan?.delivery_days || '10 – 15 días')}" /></div>
-            <div class="field"><label>Precio por proyecto (USD) *</label><input class="input tabular" required type="number" min="0" name="project_price" value="${esc(plan?.project_price ?? 90)}" /></div>
-            <div class="field"><label>Precio mensual (USD) *</label><input class="input tabular" required type="number" min="0" name="monthly_price" value="${esc(plan?.monthly_price ?? 18)}" /></div>
-          </div>
-          <div class="field"><label>Descripción corta</label><input class="input" name="tagline" value="${esc(plan?.tagline || '')}" /></div>
-          <div class="field"><label>Soporte</label><input class="input" name="support_days" value="${esc(plan?.support_days || '30 días de soporte incluido')}" /></div>
-          <div class="field"><label>Beneficios (uno por línea)</label><textarea class="textarea" name="features" rows="5">${esc(plan?.features || '')}</textarea></div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.88rem;margin-bottom:16px;">
-            <input type="checkbox" name="featured" ${plan?.featured ? 'checked' : ''} /> Marcar como plan destacado
-          </label>
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-ghost" id="mCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Guardar plan</button>
-          </div>
-        </form>`,
-    });
-    document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('planForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = {
-        name: String(fd.get('name') || '').trim(),
-        tagline: String(fd.get('tagline') || '').trim(),
-        project_price: Number(fd.get('project_price')) || 0,
-        monthly_price: Number(fd.get('monthly_price')) || 0,
-        delivery_days: String(fd.get('delivery_days') || '').trim(),
-        support_days: String(fd.get('support_days') || '').trim(),
-        features: String(fd.get('features') || '').trim(),
-        featured: Boolean(fd.get('featured')),
-      };
-      const res = isEdit
-        ? await sb.from('agency_plans').update(payload).eq('id', plan.id)
-        : await sb.from('agency_plans').insert([{ ...payload, plan_key: slugify(payload.name), sort_order: state.plans.length + 1 }]);
-      if (res.error) {
-        state.error = res.error.message;
-        render();
-        return;
-      }
-      closeModal();
-      await loadAll();
-      toast('Plan y precios guardados en Supabase.');
-    };
-  }
-
-  function openAddonEditor(addon) {
-    const isEdit = Boolean(addon);
-    openModal({
-      title: isEdit ? 'Editar complemento' : 'Nuevo complemento',
-      size: 'sm',
-      bodyHtml: `
-        <form id="addonForm">
-          <div class="field"><label>Nombre *</label><input class="input" required name="name" value="${esc(addon?.name || '')}" /></div>
-          <div class="field"><label>Precio adicional (USD) *</label><input class="input tabular" required type="number" min="0" name="price" value="${esc(addon?.price ?? 20)}" /></div>
-          <div class="field"><label>Descripción</label><textarea class="textarea" name="description">${esc(addon?.description || '')}</textarea></div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-ghost" id="mCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Guardar</button>
-          </div>
-        </form>`,
-    });
-    document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('addonForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = {
-        name: String(fd.get('name') || '').trim(),
-        price: Number(fd.get('price')) || 0,
-        description: String(fd.get('description') || '').trim(),
-      };
-      const res = isEdit
-        ? await sb.from('agency_addons').update(payload).eq('id', addon.id)
-        : await sb.from('agency_addons').insert([{ ...payload, addon_key: slugify(payload.name), sort_order: state.addons.length + 1 }]);
-      if (res.error) {
-        state.error = res.error.message;
-        render();
-        return;
-      }
-      closeModal();
-      await loadAll();
-      toast('Complemento actualizado.');
-    };
-  }
-
-  function openClientEditor(client) {
-    const isEdit = Boolean(client);
-    openModal({
-      title: isEdit ? 'Editar cliente' : 'Nuevo cliente',
-      bodyHtml: `
-        <form id="clientForm">
-          <div class="grid-2" style="gap:14px;">
-            <div class="field"><label>Nombre *</label><input class="input" required name="name" value="${esc(client?.name || '')}" /></div>
-            <div class="field"><label>Empresa</label><input class="input" name="company" value="${esc(client?.company || '')}" /></div>
-            <div class="field"><label>Correo *</label><input class="input" required type="email" name="email" value="${esc(client?.email || '')}" /></div>
-            <div class="field"><label>Teléfono</label><input class="input" name="phone" value="${esc(client?.phone || '')}" /></div>
-            <div class="field"><label>Sector</label><input class="input" name="sector" value="${esc(client?.sector || '')}" /></div>
-            <div class="field"><label>Estado</label>
-              <select class="select" name="status">
-                ${['Prospecto', 'Activo', 'En pausa', 'Cerrado'].map((s) => `<option value="${s}" ${client?.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-ghost" id="mCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Guardar cliente</button>
-          </div>
-        </form>`,
-    });
-    document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('clientForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = {
-        owner_uid: state.user.id,
-        name: String(fd.get('name') || '').trim(),
-        company: String(fd.get('company') || '').trim(),
-        email: String(fd.get('email') || '').trim(),
-        phone: String(fd.get('phone') || '').trim(),
-        sector: String(fd.get('sector') || '').trim(),
-        status: String(fd.get('status') || 'Activo'),
-      };
-      const res = isEdit
-        ? await sb.from('clients').update(payload).eq('id', client.id)
-        : await sb.from('clients').insert([payload]);
+        : await sb.from('portfolio_items').insert([{ ...payload, slug: slugify(payload.title) + '-' + Date.now().toString(36), sort_order: state.portfolio.length + 1 }]);
       if (res.error) { state.error = res.error.message; render(); return; }
       closeModal();
       await loadAll();
-      toast('Cliente guardado.');
-    };
-  }
-
-  function openProjectEditor(proj) {
-    const isEdit = Boolean(proj);
-    openModal({
-      title: isEdit ? 'Editar proyecto' : 'Nuevo proyecto',
-      bodyHtml: `
-        <form id="projForm">
-          <div class="field"><label>Título *</label><input class="input" required name="title" value="${esc(proj?.title || '')}" /></div>
-          <div class="grid-2" style="gap:14px;">
-            <div class="field"><label>Plan</label><input class="input" name="plan" value="${esc(proj?.plan || 'Pro Corporate')}" /></div>
-            <div class="field"><label>Estado</label>
-              <select class="select" name="status">
-                ${['Descubrimiento', 'Diseño UI/UX', 'Desarrollo', 'Revisión', 'Lanzado'].map((s) => `<option value="${s}" ${proj?.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-              </select>
-            </div>
-            <div class="field"><label>Presupuesto (USD)</label><input class="input tabular" type="number" name="budget" value="${esc(proj?.budget ?? 90)}" /></div>
-            <div class="field"><label>Avance (%)</label><input class="input tabular" type="number" min="0" max="100" name="progress" value="${esc(proj?.progress ?? 15)}" /></div>
-          </div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-ghost" id="mCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Guardar proyecto</button>
-          </div>
-        </form>`,
-    });
-    document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('projForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const payload = {
-        owner_uid: state.user.id,
-        title: String(fd.get('title') || '').trim(),
-        plan: String(fd.get('plan') || 'Pro Corporate').trim(),
-        status: String(fd.get('status') || 'Descubrimiento'),
-        budget: Number(fd.get('budget')) || 0,
-        progress: Math.min(100, Math.max(0, Number(fd.get('progress')) || 0)),
-      };
-      const res = isEdit
-        ? await sb.from('projects').update(payload).eq('id', proj.id)
-        : await sb.from('projects').insert([payload]);
-      if (res.error) { state.error = res.error.message; render(); return; }
-      closeModal();
-      await loadAll();
-      toast('Proyecto guardado.');
-    };
-  }
-
-  function openPaymentEditor() {
-    if (!state.projects.length) {
-      state.error = 'Crea primero un proyecto para registrar pagos.';
-      render();
-      return;
-    }
-    openModal({
-      title: 'Registrar pago',
-      size: 'sm',
-      bodyHtml: `
-        <form id="payForm">
-          <div class="field"><label>Proyecto *</label>
-            <select class="select" name="project_id">
-              ${state.projects.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field"><label>Concepto *</label><input class="input" required name="concept" value="Anticipo inicial (50%)" /></div>
-          <div class="grid-2" style="gap:14px;">
-            <div class="field"><label>Monto (USD)</label><input class="input tabular" required type="number" min="1" name="amount" value="45" /></div>
-            <div class="field"><label>Estado</label><select class="select" name="status"><option value="Pendiente">Pendiente</option><option value="Pagado">Pagado</option></select></div>
-          </div>
-          <div class="field"><label>Método</label><select class="select" name="method"><option>Transferencia</option><option>PayPal</option><option>Binance Pay</option><option>Zelle</option><option>Stripe / Tarjeta</option></select></div>
-          <div style="display:flex;justify-content:flex-end;gap:10px;">
-            <button type="button" class="btn btn-ghost" id="mCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary">Guardar pago</button>
-          </div>
-        </form>`,
-    });
-    document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('payForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const status = String(fd.get('status'));
-      const res = await sb.from('payments').insert([{
-        owner_uid: state.user.id,
-        project_id: Number(fd.get('project_id')),
-        concept: String(fd.get('concept')).trim(),
-        amount: Number(fd.get('amount')) || 0,
-        method: String(fd.get('method')),
-        status,
-        paid_date: status === 'Pagado' ? new Date().toISOString().slice(0, 10) : '',
-      }]);
-      if (res.error) { state.error = res.error.message; render(); return; }
-      closeModal();
-      await loadAll();
-      toast('Pago registrado.');
+      toast('Portafolio actualizado.');
     };
   }
 
   function bindEvents() {
     document.querySelectorAll('[data-tab]').forEach((b) => {
-      b.onclick = () => {
-        state.tab = b.getAttribute('data-tab');
-        render();
+      b.onclick = () => { state.tab = b.getAttribute('data-tab'); render(); };
+    });
+    document.getElementById('toggleThemeBtn').onclick = toggleTheme;
+    document.getElementById('refreshBtn').onclick = loadAll;
+    document.getElementById('adminLogoutBtn').onclick = async () => {
+      await sb.auth.signOut();
+      state.user = null;
+      render();
+    };
+
+    const addPlanBtn = document.getElementById('addPlanBtn');
+    if (addPlanBtn) addPlanBtn.onclick = () => openPlanModal(null);
+    document.querySelectorAll('[data-edit-plan]').forEach((b) => {
+      b.onclick = () => openPlanModal(state.plans.find((p) => p.id === Number(b.getAttribute('data-edit-plan'))));
+    });
+    document.querySelectorAll('[data-del-plan]').forEach((b) => {
+      b.onclick = async () => {
+        await sb.from('agency_plans').delete().eq('id', Number(b.getAttribute('data-del-plan')));
+        await loadAll();
+        toast('Plan eliminado del carrusel.');
       };
     });
-    const refresh = document.getElementById('btnRefresh');
-    if (refresh) refresh.onclick = () => void loadAll();
-    const logout = document.getElementById('btnLogout');
-    if (logout) logout.onclick = async () => { await sb.auth.signOut(); state.user = null; render(); };
 
-    const bNewPort = document.getElementById('btnNewPort');
-    if (bNewPort) bNewPort.onclick = () => openPortfolioEditor(null);
-    const bNewPlan = document.getElementById('btnNewPlan');
-    if (bNewPlan) bNewPlan.onclick = () => openPlanEditor(null);
-    const bNewAddon = document.getElementById('btnNewAddon');
-    if (bNewAddon) bNewAddon.onclick = () => openAddonEditor(null);
-    const bNewClient = document.getElementById('btnNewClient');
-    if (bNewClient) bNewClient.onclick = () => openClientEditor(null);
-    const bNewProj = document.getElementById('btnNewProj');
-    if (bNewProj) bNewProj.onclick = () => openProjectEditor(null);
-    const bNewPay = document.getElementById('btnNewPay');
-    if (bNewPay) bNewPay.onclick = openPaymentEditor;
+    // Order lifecycle controls
+    document.querySelectorAll('[data-ord-dev]').forEach((b) => {
+      b.onclick = async () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-dev')));
+        if (!o) return;
+        await sb.from('client_orders').update({ status: 'En proceso de desarrollo' }).eq('id', o.id);
+        await sendNotification({
+          user_id: o.user_id, client_email: o.client_email, order_id: o.id,
+          title: 'Tu proyecto está en desarrollo',
+          message: 'El equipo de Appex ya inició el desarrollo de "' + o.service_name + '". Te avisaremos cuando esté concluido.',
+        });
+        await loadAll();
+        toast('Marcado en desarrollo y cliente notificado.');
+      };
+    });
 
+    document.querySelectorAll('[data-ord-done]').forEach((b) => {
+      b.onclick = async () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-done')));
+        if (!o) return;
+        const completed = new Date();
+        const due = new Date(completed.getTime() + 30 * 86400000);
+        const grace = new Date(due.getTime() + 5 * 86400000);
+        await sb.from('client_orders').update({
+          status: 'Concluido',
+          completed_at: completed.toISOString(),
+          due_at: due.toISOString(),
+          grace_until: grace.toISOString(),
+          site_disabled: false,
+        }).eq('id', o.id);
+        await sendNotification({
+          user_id: o.user_id, client_email: o.client_email, order_id: o.id,
+          title: 'Proyecto concluido · Inicia conteo de 30 días',
+          message: 'Tu servicio "' + o.service_name + '" fue entregado el ' + fmtDate(completed) + '. Tu próximo corte es el ' + fmtDate(due) + ' (+5 días de gracia hasta ' + fmtDate(grace) + ').',
+          kind: 'success',
+        });
+        await loadAll();
+        toast('Proyecto concluido: inició el conteo real de 30 días + 5 de gracia.');
+      };
+    });
+
+    document.querySelectorAll('[data-ord-msg]').forEach((b) => {
+      b.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-msg')));
+        if (o) openNotifyModal({ user_id: o.user_id, client_email: o.client_email, order_id: o.id });
+      };
+    });
+
+    document.querySelectorAll('[data-ord-cfg]').forEach((b) => {
+      b.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-cfg')));
+        if (o) openSiteConfigModal(o);
+      };
+    });
+
+    document.querySelectorAll('[data-ord-toggle]').forEach((b) => {
+      b.onclick = async () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-toggle')));
+        if (!o) return;
+        const disableNow = !o.site_disabled;
+        await sb.from('client_orders').update({
+          site_disabled: disableNow,
+          status: disableNow ? 'Suspendida' : 'Concluido',
+        }).eq('id', o.id);
+        await sendNotification({
+          user_id: o.user_id, client_email: o.client_email, order_id: o.id,
+          title: disableNow ? 'Web deshabilitada por pago pendiente' : 'Web reactivada',
+          message: disableNow
+            ? 'Tu web "' + o.service_name + '" fue pausada temporalmente hasta confirmar el pago correspondiente.'
+            : 'Confirmamos tu estado al día: tu web "' + o.service_name + '" ya está activa nuevamente.',
+          kind: disableNow ? 'warn' : 'success',
+        });
+        await loadAll();
+        toast(disableNow ? 'Web del cliente deshabilitada y aviso enviado.' : 'Web del cliente reactivada.');
+      };
+    });
+
+    document.querySelectorAll('[data-acc-notify]').forEach((b) => {
+      b.onclick = () => {
+        const a = state.accounts.find((x) => x.id === Number(b.getAttribute('data-acc-notify')));
+        if (a) openNotifyModal({ user_id: a.user_id, client_email: a.email });
+      };
+    });
+
+    document.querySelectorAll('[data-lead-view]').forEach((b) => {
+      b.onclick = () => {
+        const l = state.leads.find((x) => x.id === Number(b.getAttribute('data-lead-view')));
+        if (!l) return;
+        openModal({
+          title: l.name,
+          desc: l.email + ' · ' + (l.phone || '—'),
+          size: 'sm',
+          bodyHtml: `<p style="font-size:0.9rem;line-height:1.6;"><strong>Servicio:</strong> ${esc(l.plan_name)}<br/><strong>Detalle:</strong> ${esc(l.details || 'Sin notas')}</p>`,
+          footHtml: `<button type="button" class="btn btn-primary btn-sm" id="lvOk">Cerrar</button>`,
+        });
+        document.getElementById('lvOk').onclick = closeModal;
+      };
+    });
+    document.querySelectorAll('[data-lead-del]').forEach((b) => {
+      b.onclick = async () => {
+        await sb.from('leads').delete().eq('id', Number(b.getAttribute('data-lead-del')));
+        await loadAll();
+        toast('Lead eliminado.');
+      };
+    });
+
+    const addPortBtn = document.getElementById('addPortBtn');
+    if (addPortBtn) addPortBtn.onclick = () => openPortModal(null);
     document.querySelectorAll('[data-edit-port]').forEach((b) => {
-      b.onclick = () => openPortfolioEditor(state.portfolio.find((x) => String(x.id) === b.getAttribute('data-edit-port')));
+      b.onclick = () => openPortModal(state.portfolio.find((p) => p.id === Number(b.getAttribute('data-edit-port'))));
     });
     document.querySelectorAll('[data-del-port]').forEach((b) => {
       b.onclick = async () => {
@@ -915,97 +898,17 @@
         toast('Proyecto eliminado.');
       };
     });
-
-    document.querySelectorAll('[data-edit-plan]').forEach((b) => {
-      b.onclick = () => openPlanEditor(state.plans.find((x) => String(x.id) === b.getAttribute('data-edit-plan')));
-    });
-    document.querySelectorAll('[data-del-plan]').forEach((b) => {
-      b.onclick = async () => {
-        await sb.from('agency_plans').delete().eq('id', Number(b.getAttribute('data-del-plan')));
-        await loadAll();
-        toast('Plan eliminado.');
-      };
-    });
-
-    document.querySelectorAll('[data-edit-addon]').forEach((b) => {
-      b.onclick = () => openAddonEditor(state.addons.find((x) => String(x.id) === b.getAttribute('data-edit-addon')));
-    });
-    document.querySelectorAll('[data-del-addon]').forEach((b) => {
-      b.onclick = async () => {
-        await sb.from('agency_addons').delete().eq('id', Number(b.getAttribute('data-del-addon')));
-        await loadAll();
-        toast('Complemento eliminado.');
-      };
-    });
-
-    document.querySelectorAll('[data-view-lead]').forEach((b) => {
-      b.onclick = () => {
-        const l = state.leads.find((x) => String(x.id) === b.getAttribute('data-view-lead'));
-        if (!l) return;
-        openModal({
-          title: l.name,
-          desc: `${l.plan_name} · ${l.status}`,
-          bodyHtml: `
-            <p style="font-size:0.88rem;color:#334155;"><strong>Correo:</strong> ${esc(l.email)}</p>
-            <p style="font-size:0.88rem;color:#334155;margin-top:6px;"><strong>WhatsApp:</strong> ${esc(l.phone || '—')}</p>
-            <p style="font-size:0.88rem;color:#334155;margin-top:6px;"><strong>Total estimado:</strong> ${money(l.estimated_total)}</p>
-            <p style="font-size:0.88rem;color:#334155;margin-top:12px;line-height:1.6;">${esc(l.details || 'Sin notas.')}</p>`,
-          footHtml: `<button type="button" class="btn btn-primary" id="leadMark">Marcar contactada</button>`,
-        });
-        document.getElementById('leadMark').onclick = async () => {
-          await sb.from('leads').update({ status: 'Contactada' }).eq('id', l.id);
-          closeModal();
-          await loadAll();
-          toast('Estado actualizado.');
-        };
-      };
-    });
-    document.querySelectorAll('[data-del-lead]').forEach((b) => {
-      b.onclick = async () => { await sb.from('leads').delete().eq('id', Number(b.getAttribute('data-del-lead'))); await loadAll(); toast('Lead eliminado.'); };
-    });
-
-    document.querySelectorAll('[data-edit-client]').forEach((b) => {
-      b.onclick = () => openClientEditor(state.clients.find((x) => String(x.id) === b.getAttribute('data-edit-client')));
-    });
-    document.querySelectorAll('[data-del-client]').forEach((b) => {
-      b.onclick = async () => { await sb.from('clients').delete().eq('id', Number(b.getAttribute('data-del-client'))); await loadAll(); toast('Cliente eliminado.'); };
-    });
-
-    document.querySelectorAll('[data-edit-proj]').forEach((b) => {
-      b.onclick = () => openProjectEditor(state.projects.find((x) => String(x.id) === b.getAttribute('data-edit-proj')));
-    });
-    document.querySelectorAll('[data-del-proj]').forEach((b) => {
-      b.onclick = async () => { await sb.from('projects').delete().eq('id', Number(b.getAttribute('data-del-proj'))); await loadAll(); toast('Proyecto eliminado.'); };
-    });
-
-    document.querySelectorAll('[data-toggle-pay]').forEach((b) => {
-      b.onclick = async () => {
-        const pay = state.payments.find((x) => String(x.id) === b.getAttribute('data-toggle-pay'));
-        if (!pay) return;
-        const next = pay.status === 'Pagado' ? 'Pendiente' : 'Pagado';
-        await sb.from('payments').update({ status: next, paid_date: next === 'Pagado' ? new Date().toISOString().slice(0, 10) : '' }).eq('id', pay.id);
-        await loadAll();
-        toast('Pago actualizado.');
-      };
-    });
-    document.querySelectorAll('[data-del-pay]').forEach((b) => {
-      b.onclick = async () => { await sb.from('payments').delete().eq('id', Number(b.getAttribute('data-del-pay'))); await loadAll(); toast('Pago eliminado.'); };
-    });
   }
 
-  async function init() {
-    if (!sb) {
-      renderSetupPending();
-      return;
-    }
+  (async function boot() {
+    applyTheme();
+    if (!sb) { renderLogin(); return; }
     const { data } = await sb.auth.getSession();
-    state.user = data?.session?.user || null;
-    if (state.user) {
+    if (data && data.session && data.session.user) {
+      state.user = data.session.user;
       await loadAll();
     } else {
       renderLogin();
     }
-  }
-
-  void init();
+  })();
 })();
