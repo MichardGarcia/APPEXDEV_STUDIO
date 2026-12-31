@@ -539,7 +539,6 @@
   // Login Gate helper: blocks hiring/quoting/forms until user signs in
   function requireAuthForAction(actionLabel, onAuthed) {
     if (state.sessionUser) {
-      if (typeof onAuthed === 'function') onAuthed();
       return true;
     }
     state.pendingAfterAuth = typeof onAuthed === 'function' ? onAuthed : null;
