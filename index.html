@@ -3,32 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Appex — Desarrollo de Software, Sistemas Digitales y Plataformas Web</title>
+    <title>Appex Studio — Desarrollo Web, Sistemas Digitales y Plataformas</title>
     <meta
       name="description"
-      content="Appex: agencia de desarrollo de software, sistemas digitales, entornos web administrables y plataformas a medida con panel conectado a Supabase."
+      content="Appex Studio: agencia de desarrollo web y sistemas digitales ubicada en Los Puertos de Altagracia, Estado Zulia. Entornos administrables y plataformas a medida."
     />
-    <meta property="og:title" content="Appex — Desarrollo de Software, Sistemas Digitales y Plataformas Web" />
+    <meta property="og:title" content="Appex Studio — Desarrollo Web y Sistemas Digitales" />
     <meta
       property="og:description"
       content="Entornos digitales desde $5/mes con primer mes gratis, sitios Web Pro, Tienda Exprés, software a medida y modernización de plataformas."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="assets/images/logo.png" />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body>
     <!-- Cabecera limpia de 3 zonas (Marca · Navegación · Acciones) -->
     <header class="site-header" id="siteHeader">
       <div class="container header-inner">
-        <button type="button" class="brand" data-nav="inicio" aria-label="Appex Inicio">
-          <span class="brand-mark" aria-hidden="true">
+        <button type="button" class="brand" data-nav="inicio" aria-label="Appex Studio Inicio">
+          <img class="brand-logo-img" src="assets/images/logo.png" alt="Logo Appex Studio" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" />
+          <span class="brand-mark brand-mark-fallback" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
               <path d="M12 3L20 19H16.2L12 10.2L7.8 19H4L12 3Z" fill="currentColor" />
               <path d="M9.4 16H14.6L12 20.5L9.4 16Z" fill="#93C5FD" />
             </svg>
           </span>
-          <span>Appex</span>
+          <span>Appex <span class="brand-studio">Studio</span></span>
         </button>
 
         <nav class="nav-links" aria-label="Navegación principal">
@@ -36,6 +38,7 @@
           <button type="button" class="nav-link" data-nav="servicios">Servicios</button>
           <button type="button" class="nav-link" data-nav="portafolio">Portafolio</button>
           <button type="button" class="nav-link" data-nav="blog">Blog</button>
+          <button type="button" class="nav-link" data-nav="soporte">Soporte</button>
           <button type="button" class="nav-link" data-nav="contacto">Contacto</button>
         </nav>
 
@@ -94,12 +97,13 @@
     <aside class="mobile-drawer" id="mobileDrawer" aria-label="Menú móvil">
       <div class="drawer-head">
         <span class="brand">
-          <span class="brand-mark" aria-hidden="true">
+          <img class="brand-logo-img" src="assets/images/logo.png" alt="Logo Appex Studio" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" />
+          <span class="brand-mark brand-mark-fallback" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
               <path d="M12 3L20 19H16.2L12 10.2L7.8 19H4L12 3Z" fill="currentColor" />
             </svg>
           </span>
-          <span>Appex</span>
+          <span>Appex <span class="brand-studio">Studio</span></span>
         </span>
         <button type="button" class="icon-btn" id="drawerClose" aria-label="Cerrar menú">✕</button>
       </div>
@@ -107,10 +111,10 @@
       <button type="button" class="drawer-link" data-nav="servicios">Servicios y Planes</button>
       <button type="button" class="drawer-link" data-nav="portafolio">Portafolio</button>
       <button type="button" class="drawer-link" data-nav="blog">Blog</button>
-      <button type="button" class="drawer-link" data-nav="contacto">Contacto</button>
+      <button type="button" class="drawer-link" data-nav="soporte">Soporte técnico (Asistente)</button>
+      <button type="button" class="drawer-link" data-nav="contacto">Contacto y cotizaciones</button>
       <hr class="drawer-sep" />
-      <p class="drawer-label">Cuenta y legal</p>
-      <a class="drawer-link" href="admin.html">Panel Administrativo</a>
+      <p class="drawer-label">Legal</p>
       <button type="button" class="drawer-link" data-nav="terminos">Términos y Condiciones</button>
       <button type="button" class="drawer-link" data-nav="privacidad">Privacidad y Retención</button>
       <div style="margin-top:auto; padding-top:16px;">
@@ -129,18 +133,19 @@
         <div class="footer-grid">
           <div>
             <div class="brand" style="color:#fff; margin-bottom:12px;">
-              <span class="brand-mark" aria-hidden="true">
+              <img class="brand-logo-img" src="assets/images/logo.png" alt="Logo Appex Studio" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" />
+              <span class="brand-mark brand-mark-fallback" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                   <path d="M12 3L20 19H16.2L12 10.2L7.8 19H4L12 3Z" fill="currentColor" />
                 </svg>
               </span>
-              <span>Appex</span>
+              <span>Appex <span class="brand-studio brand-studio-light">Studio</span></span>
             </div>
             <p style="font-size:0.9rem; color:#cbd5e1; max-width:350px; line-height:1.58;">
-              Agencia de desarrollo de software, sistemas digitales y plataformas web a medida. Entornos administrables conectados en tiempo real.
+              Agencia de desarrollo web y sistemas digitales ubicada en Los Puertos de Altagracia, Estado Zulia, Venezuela.
             </p>
             <p style="margin-top:12px; font-size:0.82rem; color:#93c5fd;">
-              Identificación fiscal V-31.550.230
+              Identificación fiscal V-31.647.096
             </p>
           </div>
 
@@ -153,57 +158,43 @@
           </div>
 
           <div class="footer-col">
-            <h4>Cuenta</h4>
+            <h4>Atención</h4>
+            <button type="button" data-nav="soporte">Soporte técnico</button>
             <button type="button" data-nav="contacto">Contacto</button>
-            <a href="admin.html">Panel Administrativo</a>
           </div>
 
           <div class="footer-col">
             <h4>Legal y Soporte</h4>
-            <button type="button" data-nav="terminos">Términos (12/10/2026)</button>
+            <button type="button" data-nav="terminos">Términos (2027)</button>
             <button type="button" data-nav="privacidad">Privacidad y Fotos</button>
             <a href="mailto:appexdeveloperstudio@gmail.com">appexdeveloperstudio@gmail.com</a>
-            <a href="https://wa.me/584245961533" target="_blank" rel="noopener noreferrer">WhatsApp +58 424-596-1533</a>
+            <a href="https://wa.me/584120230496" target="_blank" rel="noopener noreferrer">WhatsApp +58 412-023-0496</a>
           </div>
         </div>
 
         <div class="footer-bottom">
-          <span>© 2026 Appex. Todos los derechos reservados.</span>
+          <span>© 2027 Appex Studio · Los Puertos de Altagracia, Zulia. Todos los derechos reservados.</span>
           <span>Banco de Venezuela (0102) · Período de gracia unificado: 5 días calendario</span>
         </div>
       </div>
     </footer>
 
-    <!-- Botón flotante de chat no invasivo (compacto en móvil) -->
-    <button type="button" class="chat-fab" id="chatFab" aria-label="Abrir chat rápido de Appex">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    <!-- Botón flotante directo de WhatsApp (no invasivo en móvil) -->
+    <a
+      class="wa-fab"
+      id="waFab"
+      href="https://wa.me/584120230496?text=Hola%20Appex%20Studio%2C%20quiero%20informaci%C3%B3n%20sobre%20sus%20servicios."
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Escribir a Appex Studio por WhatsApp"
+    >
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.23c-.24.68-1.41 1.3-1.94 1.38-.5.08-1.12.11-1.81-.11-.42-.13-.95-.31-1.64-.61-2.89-1.25-4.78-4.16-4.92-4.35-.14-.19-1.17-1.56-1.17-2.97 0-1.41.74-2.1 1-2.39.26-.29.57-.36.76-.36h.55c.18 0 .42-.07.65.49.24.57.82 2 .89 2.15.07.14.12.31.02.5-.1.19-.14.31-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.13.58.17.29.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.3 1.42.29.14.45.12.62-.07.17-.19.72-.84.91-1.12.19-.29.38-.24.64-.14.26.1 1.67.79 1.96.93.29.14.48.21.55.33.07.12.07.69-.17 1.37z" />
       </svg>
-      <span class="chat-fab-label">Ayuda rápida</span>
-    </button>
+      <span class="wa-fab-label">WhatsApp</span>
+    </a>
 
-    <aside class="chat-panel" id="chatPanel" aria-label="Chat rápido de Appex">
-      <div class="chat-panel-head">
-        <div>
-          <strong style="font-size:0.93rem;">Asistencia Appex</strong>
-          <div style="font-size:0.75rem; color:#dbeafe;">Respuesta en menos de 24 h hábiles</div>
-        </div>
-        <button type="button" id="chatCloseBtn" aria-label="Cerrar chat" style="background:none;border:none;color:#fff;font-size:1.1rem;cursor:pointer;">✕</button>
-      </div>
-      <div class="chat-panel-body">
-        <p style="font-size:0.84rem; color:#475569; line-height:1.5;">
-          ¿Qué necesitas desarrollar hoy? Elige una opción o escríbenos directo:
-        </p>
-        <button type="button" class="chat-quick-btn" id="chatHireEntorno">Activar un Entorno Digital ($5 / $15 / $45)</button>
-        <button type="button" class="chat-quick-btn" id="chatGoServices">Ver servicios por proyecto</button>
-        <button type="button" class="chat-quick-btn" id="chatGoPortfolio">Explorar portafolio</button>
-        <a class="btn btn-primary btn-full btn-sm" style="margin-top:4px;" href="https://wa.me/584245961533?text=Hola%20Appex%2C%20quiero%20informaci%C3%B3n%20sobre%20sus%20entornos%20digitales%20o%20desarrollo%20de%20software." target="_blank" rel="noopener noreferrer">
-          Escribir por WhatsApp
-        </a>
-      </div>
-    </aside>
-
-    <!-- Diálogo / Modal accesible -->
+    <!-- Diálogo / Modal principal accesible -->
     <div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true">
       <div class="modal-box" id="modalBox">
         <div class="modal-head">
@@ -215,6 +206,21 @@
         </div>
         <div class="modal-body" id="modalBody"></div>
         <div class="modal-foot hidden" id="modalFoot"></div>
+      </div>
+    </div>
+
+    <!-- Segundo Diálogo / Modal superpuesto (para reporte y comprobante sobre Pago Móvil) -->
+    <div class="modal-overlay modal-overlay-top" id="modalOverlay2" role="dialog" aria-modal="true">
+      <div class="modal-box" id="modalBox2">
+        <div class="modal-head">
+          <div>
+            <h2 id="modalTitle2"></h2>
+            <p id="modalDesc2"></p>
+          </div>
+          <button type="button" class="icon-btn" id="modalClose2" aria-label="Cerrar ventana">✕</button>
+        </div>
+        <div class="modal-body" id="modalBody2"></div>
+        <div class="modal-foot hidden" id="modalFoot2"></div>
       </div>
     </div>
 

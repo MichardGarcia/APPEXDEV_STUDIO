@@ -8,6 +8,7 @@
     'servicios',
     'portafolio',
     'blog',
+    'soporte',
     'contacto',
     'terminos',
     'privacidad',
@@ -19,6 +20,8 @@
     proyectos: 'portafolio',
     proceso: 'inicio',
     faq: 'inicio',
+    asistencia: 'soporte',
+    'soporte-tecnico': 'soporte',
     'get-started': 'servicios',
   };
 
@@ -40,8 +43,13 @@
     sessionUser: null,
     clientOrders: [],
     clientNotifs: [],
+    knownNotifIds: new Set(),
+    portfolioActiveImg: {},
+    rates: Object.assign({}, DATA.exchangeRates),
+    pagoMovil: Object.assign({}, DATA.pagoMovil),
     hireMode: 'trial',
     authMode: 'login',
+    pendingAfterAuth: null,
   };
 
   function esc(val) {
@@ -74,11 +82,12 @@
   }
 
   function usdToVes(usd) {
-    return Number(usd || 0) * DATA.exchangeRates.usdToVes;
+    return Number(usd || 0) * Number(state.rates.usdToVes || DATA.exchangeRates.usdToVes);
   }
 
   function usdToEur(usd) {
-    return Number(usd || 0) / DATA.exchangeRates.eurToUsd;
+    const rate = Number(state.rates.eurToUsd || DATA.exchangeRates.eurToUsd) || 1.08;
+    return Number(usd || 0) / rate;
   }
 
   function waUrl(message) {
@@ -109,38 +118,111 @@
     }
   }
 
-  // Real suspended site check (?site_slug=mi-negocio)
+  // Real suspended / auto-locked site check (?site_slug=mi-negocio or #/inicio?site_slug=mi-negocio)
+  function extractSiteSlugParam() {
+    try {
+      const sp = new URLSearchParams(window.location.search || '');
+      const direct = (sp.get('site_slug') || '').trim();
+      if (direct) return direct.toLowerCase();
+      const hash = String(window.location.hash || '');
+      const qIdx = hash.indexOf('?');
+      if (qIdx !== -1) {
+        const hp = new URLSearchParams(hash.slice(qIdx + 1));
+        const fromHash = (hp.get('site_slug') || '').trim();
+        if (fromHash) return fromHash.toLowerCase();
+      }
+    } catch {}
+    return '';
+  }
+
+  async function fetchSiteStatusDirect(slug) {
+    const cfg = window.APPEX_CONFIG || {};
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient.rpc('get_site_status', { p_slug: slug });
+      if (!error && data) return data;
+    }
+    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.fetch) return null;
+    const res = await fetch(cfg.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/rpc/get_site_status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: cfg.supabaseAnonKey,
+        Authorization: 'Bearer ' + cfg.supabaseAnonKey,
+      },
+      body: JSON.stringify({ p_slug: slug }),
+      cache: 'no-store',
+    });
+    return res.ok ? await res.json() : null;
+  }
+
   async function checkSiteSuspensionParam() {
-    if (!supabaseClient || typeof window.URLSearchParams !== 'function') return false;
-    const params = new URLSearchParams(window.location.search || '');
-    const slug = (params.get('site_slug') || '').trim();
+    const slug = extractSiteSlugParam();
     if (!slug) return false;
     try {
-      const { data, error } = await supabaseClient.rpc('get_site_status', { p_slug: slug });
-      if (!error && data && data.found && data.site_disabled) {
+      const data = await fetchSiteStatusDirect(slug);
+      const graceExpired = Boolean(data && data.grace_until && Date.now() > new Date(data.grace_until).getTime());
+      const locked = Boolean(data && data.found && (data.is_locked || data.site_disabled || graceExpired));
+      if (locked) {
         document.body.innerHTML = `
-          <div class="suspended-screen">
-            <div class="suspended-card">
-              <p class="kicker" style="color:#93c5fd;">Sitio temporalmente deshabilitado</p>
-              <h1 style="font-size:1.75rem;color:#fff;margin-bottom:12px;">${esc(data.service_name || 'Entorno Digital')}</h1>
-              <p style="color:#cbd5e1;line-height:1.6;font-size:0.95rem;">
-                Esta web se encuentra pausada temporalmente tras cumplirse el período de 30 días y los 5 días calendario de gracia sin confirmación de pago.
-              </p>
-              <p style="color:#94a3b8;font-size:0.86rem;margin-top:14px;">
-                Vencimiento: ${esc(fmtDate(data.due_at))} · Fin de gracia: ${esc(fmtDate(data.grace_until))}
-              </p>
-              <div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:10px;">
-                <a class="btn btn-primary" href="${esc(waUrl('Hola Appex, quiero reactivar mi web (' + slug + ') enviando mi comprobante de pago.'))}" target="_blank" rel="noopener noreferrer">
-                  Reactivar por WhatsApp
-                </a>
-                <a class="btn btn-outline-light" href="index.html">Ir a Appex</a>
+          <div class="appex-lock-backdrop" role="alertdialog" aria-modal="true">
+            <div class="appex-lock-card">
+              <div style="font-size:0.82rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#64748b;margin-bottom:10px;">
+                Appex <span class="brand-studio">Studio</span>
               </div>
+              <div class="appex-lock-badge" aria-hidden="true">!</div>
+              <h1 style="font-size:1.38rem;color:#0b1a33;margin:0 0 12px;line-height:1.25;">Ups, lo siento. Tu servicio ha sido deshabilitado.</h1>
+              <p style="color:#475569;line-height:1.6;font-size:0.95rem;margin:0 0 22px;">
+                Para reactivarlo, contáctanos a través de nuestra web iniciando sesión y contactando al soporte técnico desde el menú.
+              </p>
+              <a class="btn btn-primary btn-full" href="index.html#/soporte">Ir a Soporte Técnico y reactivar</a>
             </div>
           </div>`;
         return true;
       }
+      // Si todavía no está bloqueado, re-verificar cada 15s mientras la pestaña siga abierta
+      setInterval(async () => {
+        try {
+          const fresh = await fetchSiteStatusDirect(slug);
+          const ge = Boolean(fresh && fresh.grace_until && Date.now() > new Date(fresh.grace_until).getTime());
+          if (fresh && fresh.found && (fresh.is_locked || fresh.site_disabled || ge)) {
+            window.location.reload();
+          }
+        } catch {}
+      }, 15000);
     } catch {}
     return false;
+  }
+
+  // Native Browser Notifications API
+  function browserNotifStatus() {
+    if (typeof window.Notification === 'undefined') return 'unsupported';
+    return window.Notification.permission || 'default';
+  }
+
+  async function requestBrowserNotifications() {
+    if (typeof window.Notification === 'undefined') return 'unsupported';
+    try {
+      const perm = await window.Notification.requestPermission();
+      renderNotifPanel();
+      if (perm === 'granted') {
+        new window.Notification('Appex Studio', {
+          body: 'Notificaciones del navegador activadas. Te avisaremos sobre el estado de tu proyecto y tus fechas de pago.',
+        });
+      }
+      return perm;
+    } catch {
+      return 'denied';
+    }
+  }
+
+  function pushNativeNotif(n) {
+    if (typeof window.Notification === 'undefined' || window.Notification.permission !== 'granted') return;
+    try {
+      new window.Notification(n.title || 'Appex Studio', {
+        body: n.message || '',
+        tag: 'appex-notif-' + (n.id || Date.now()),
+      });
+    } catch {}
   }
 
   // Real visit tracking (once per session, 0% fake data)
@@ -196,18 +278,60 @@
 
   function closeModal() {
     overlay.classList.remove('open');
-    document.body.style.overflow = '';
+    if (!overlay2 || !overlay2.classList.contains('open')) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  // Stacked second modal helpers (sits above Pago Móvil modal)
+  const overlay2 = document.getElementById('modalOverlay2');
+  const modalBox2 = document.getElementById('modalBox2');
+  const modalTitle2 = document.getElementById('modalTitle2');
+  const modalDesc2 = document.getElementById('modalDesc2');
+  const modalBody2 = document.getElementById('modalBody2');
+  const modalFoot2 = document.getElementById('modalFoot2');
+
+  function openModal2({ title, desc = '', bodyHtml = '', footHtml = '', size = 'sm' }) {
+    if (!overlay2) { openModal({ title, desc, bodyHtml, footHtml, size }); return; }
+    modalBox2.className = 'modal-box' + (size ? ' ' + size : '');
+    modalTitle2.textContent = title;
+    modalDesc2.textContent = desc;
+    modalDesc2.style.display = desc ? 'block' : 'none';
+    modalBody2.innerHTML = bodyHtml;
+    if (footHtml) {
+      modalFoot2.innerHTML = footHtml;
+      modalFoot2.classList.remove('hidden');
+    } else {
+      modalFoot2.innerHTML = '';
+      modalFoot2.classList.add('hidden');
+    }
+    overlay2.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal2() {
+    if (!overlay2) return;
+    overlay2.classList.remove('open');
+    if (!overlay.classList.contains('open')) {
+      document.body.style.overflow = '';
+    }
   }
 
   document.getElementById('modalClose').addEventListener('click', closeModal);
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) closeModal();
   });
+  if (overlay2) {
+    document.getElementById('modalClose2').addEventListener('click', closeModal2);
+    overlay2.addEventListener('click', (e) => {
+      if (e.target === overlay2) closeModal2();
+    });
+  }
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeModal();
+      if (overlay2 && overlay2.classList.contains('open')) closeModal2();
+      else closeModal();
       closePopovers();
-      closeChat();
       closeDrawer();
     }
   });
@@ -217,7 +341,6 @@
   const drawerBackdrop = document.getElementById('drawerBackdrop');
   function openDrawer() {
     closePopovers();
-    closeChat();
     drawer.classList.add('open');
     drawerBackdrop.classList.add('open');
   }
@@ -245,18 +368,29 @@
 
   function renderNotifPanel() {
     const unread = state.clientNotifs.filter((n) => !n.is_read).length;
+    const perm = browserNotifStatus();
     if (notifDot) {
       notifDot.style.display = state.sessionUser ? (unread > 0 ? 'block' : 'none') : 'none';
     }
+    const permBanner =
+      perm === 'default'
+        ? `<button type="button" class="btn btn-outline btn-sm btn-full" style="margin-bottom:10px;" id="enableBrowserNotifBtn">Activar avisos en el navegador</button>`
+        : perm === 'granted'
+          ? `<p style="font-size:0.75rem;color:var(--ok);margin-bottom:8px;">Avisos del navegador activados.</p>`
+          : '';
+
     if (!state.sessionUser) {
       notifPanel.innerHTML = `
         <div class="popover-head">
           <strong>Notificaciones</strong>
         </div>
+        ${permBanner}
         <p style="font-size:0.85rem;color:var(--muted);line-height:1.5;">
           Inicia sesión o regístrate para recibir en tiempo real el estado de tu proyecto, fecha de entrega y avisos de renovación.
         </p>
         <button type="button" class="btn btn-primary btn-sm btn-full" style="margin-top:12px;" id="notifSignInBtn">Iniciar sesión / Registrarme</button>`;
+      const eb = document.getElementById('enableBrowserNotifBtn');
+      if (eb) eb.onclick = requestBrowserNotifications;
       const b = document.getElementById('notifSignInBtn');
       if (b) b.onclick = () => { closePopovers(); openAuthModal('login'); };
       return;
@@ -265,7 +399,10 @@
     if (!state.clientNotifs.length) {
       notifPanel.innerHTML = `
         <div class="popover-head"><strong>Tus notificaciones</strong></div>
+        ${permBanner}
         <p style="font-size:0.85rem;color:var(--muted);">Aún no tienes avisos nuevos.</p>`;
+      const eb = document.getElementById('enableBrowserNotifBtn');
+      if (eb) eb.onclick = requestBrowserNotifications;
       return;
     }
 
@@ -274,6 +411,7 @@
         <strong>Tus notificaciones (${unread} sin leer)</strong>
         <button type="button" class="copy-mini" id="notifMarkAllBtn">Marcar leídas</button>
       </div>
+      ${permBanner}
       <div style="max-height:280px;overflow-y:auto;">
         ${state.clientNotifs
           .map(
@@ -287,6 +425,8 @@
           .join('')}
       </div>`;
 
+    const eb = document.getElementById('enableBrowserNotifBtn');
+    if (eb) eb.onclick = requestBrowserNotifications;
     const markAll = document.getElementById('notifMarkAllBtn');
     if (markAll && supabaseClient) {
       markAll.onclick = async () => {
@@ -304,18 +444,22 @@
     const body = document.getElementById('profilePanelBody');
     if (!body) return;
     if (state.sessionUser) {
-      const isAdminEmail = (state.sessionUser.email || '').toLowerCase() === 'garciamichard7@gmail.com';
       body.innerHTML = `
         <p style="font-size:0.8rem;color:var(--muted);margin-bottom:2px;">Sesión activa</p>
         <strong style="display:block;font-size:0.9rem;color:var(--text-strong);word-break:break-all;">${esc(state.sessionUser.email || 'Usuario')}</strong>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
           <button type="button" class="btn btn-primary btn-sm btn-full" id="openMyAccountBtn">Mis servicios y conteo (30 días)</button>
-          ${isAdminEmail ? `<a class="btn btn-outline btn-sm btn-full" href="admin.html">Abrir Panel Admin</a>` : ''}
+          <button type="button" class="btn btn-outline btn-sm btn-full" id="profileSupportBtn">Soporte técnico (Asistente)</button>
+          <button type="button" class="btn btn-outline btn-sm btn-full" data-nav="contacto">Contacto y cotizaciones</button>
           <button type="button" class="btn btn-outline btn-sm btn-full" id="profileSignOutBtn">Cerrar sesión</button>
         </div>`;
       document.getElementById('openMyAccountBtn').onclick = () => {
         closePopovers();
         openMyAccountModal();
+      };
+      document.getElementById('profileSupportBtn').onclick = () => {
+        closePopovers();
+        navigate('soporte');
       };
       const so = document.getElementById('profileSignOutBtn');
       if (so && supabaseClient) {
@@ -326,20 +470,22 @@
           state.clientNotifs = [];
           renderNotifPanel();
           renderProfilePanel();
+          if (state.route === 'contacto' || state.route === 'soporte') render();
         };
       }
     } else {
       body.innerHTML = `
         <p style="font-size:0.85rem;color:var(--muted);line-height:1.5;margin-bottom:14px;">
-          Crea tu cuenta o inicia sesión para seguir el desarrollo de tu web, tus notificaciones y tu conteo de 30 días.
+          Crea tu cuenta o inicia sesión para solicitar servicios, seguir tu conteo de 30 días y usar Soporte Técnico.
         </p>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button type="button" class="btn btn-primary btn-sm btn-full" id="profileLoginBtn">Iniciar sesión</button>
           <button type="button" class="btn btn-outline btn-sm btn-full" id="profileRegisterBtn">Crear cuenta gratis</button>
-          <a class="btn btn-ghost btn-sm btn-full" href="admin.html">Acceso Administrador</a>
+          <button type="button" class="btn btn-ghost btn-sm btn-full" id="profileSupportGuestBtn">Soporte técnico</button>
         </div>`;
       document.getElementById('profileLoginBtn').onclick = () => { closePopovers(); openAuthModal('login'); };
       document.getElementById('profileRegisterBtn').onclick = () => { closePopovers(); openAuthModal('signup'); };
+      document.getElementById('profileSupportGuestBtn').onclick = () => { closePopovers(); navigate('soporte'); };
     }
   }
 
@@ -347,7 +493,6 @@
     e.stopPropagation();
     const isOpen = notifPanel.classList.contains('open');
     closePopovers();
-    closeChat();
     if (!isOpen) {
       renderNotifPanel();
       notifPanel.classList.add('open');
@@ -358,7 +503,6 @@
     e.stopPropagation();
     const isOpen = profilePanel.classList.contains('open');
     closePopovers();
-    closeChat();
     if (!isOpen) {
       renderProfilePanel();
       profilePanel.classList.add('open');
@@ -367,34 +511,9 @@
 
   document.getElementById('profileCloseBtn').addEventListener('click', closePopovers);
 
-  // Non-invasive Floating Chat
-  const chatPanel = document.getElementById('chatPanel');
-  function closeChat() { chatPanel.classList.remove('open'); }
-  document.getElementById('chatFab').addEventListener('click', (e) => {
-    e.stopPropagation();
-    closePopovers();
-    chatPanel.classList.toggle('open');
-  });
-  document.getElementById('chatCloseBtn').addEventListener('click', closeChat);
-  document.getElementById('chatHireEntorno').addEventListener('click', () => {
-    closeChat();
-    openHireModal(state.plans[0].id, 'trial');
-  });
-  document.getElementById('chatGoServices').addEventListener('click', () => {
-    closeChat();
-    navigate('servicios');
-  });
-  document.getElementById('chatGoPortfolio').addEventListener('click', () => {
-    closeChat();
-    navigate('portafolio');
-  });
-
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.popover-panel') && !e.target.closest('.header-icon-btn')) {
       closePopovers();
-    }
-    if (!e.target.closest('.chat-panel') && !e.target.closest('.chat-fab')) {
-      closeChat();
     }
   });
 
@@ -417,19 +536,50 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  // Login Gate helper: blocks hiring/quoting/forms until user signs in
+  function requireAuthForAction(actionLabel, onAuthed) {
+    if (state.sessionUser) {
+      if (typeof onAuthed === 'function') onAuthed();
+      return true;
+    }
+    state.pendingAfterAuth = typeof onAuthed === 'function' ? onAuthed : null;
+    openModal({
+      title: 'Inicia sesión para continuar',
+      desc: 'Protegemos cada solicitud y seguimiento vinculándolos a tu cuenta.',
+      size: 'sm',
+      bodyHtml: `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p style="font-size:0.92rem;color:var(--text);line-height:1.55;">
+            Para <strong>${esc(actionLabel || 'solicitar este servicio')}</strong>, primero debes iniciar sesión o crear tu cuenta gratuita en Appex Studio.
+          </p>
+          <div class="google-pwd-tip">
+            <strong>Importante sobre tu contraseña:</strong> recuerda guardar tu usuario y contraseña en el gestor de contraseñas de <strong>Google</strong>. De lo contrario, deberás esperar a que la agencia verifique tus datos manualmente para cambiarla.
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+            <button type="button" class="btn btn-primary btn-full" id="gateLoginBtn">Iniciar sesión</button>
+            <button type="button" class="btn btn-outline btn-full" id="gateSignupBtn">Crear cuenta gratis</button>
+          </div>
+        </div>`,
+    });
+    document.getElementById('gateLoginBtn').onclick = () => openAuthModal('login', state.pendingAfterAuth);
+    document.getElementById('gateSignupBtn').onclick = () => openAuthModal('signup', state.pendingAfterAuth);
+    return false;
+  }
+
   // Real Auth Modal (Client Sign In / Sign Up -> saved into public.client_accounts)
-  function openAuthModal(initialMode = 'login') {
+  function openAuthModal(initialMode = 'login', onSuccess = null) {
     state.authMode = initialMode;
+    state.pendingAfterAuth = typeof onSuccess === 'function' ? onSuccess : state.pendingAfterAuth;
     const drawAuth = () => {
       const isSignup = state.authMode === 'signup';
       openModal({
         title: isSignup ? 'Crear cuenta de cliente' : 'Iniciar sesión',
         desc: isSignup
-          ? 'Tu cuenta aparecerá en el sistema para seguir tus servicios, notificaciones y fechas de renovación.'
-          : 'Accede para ver tus servicios activos, conteo de 30 días y notificaciones de Appex.',
+          ? 'Tu cuenta quedará registrada para seguir tus servicios, notificaciones y fechas de renovación.'
+          : 'Accede para solicitar servicios, ver tu conteo de 30 días y usar Soporte Técnico.',
         size: 'sm',
         bodyHtml: `
-          <form id="clientAuthForm" style="display:flex;flex-direction:column;gap:12px;">
+          <form id="clientAuthForm" style="display:flex;flex-direction:column;gap:12px;" autocomplete="on">
             <div class="tab-switch">
               <button type="button" class="tab-btn ${!isSignup ? 'active' : ''}" id="authTabLogin">Iniciar sesión</button>
               <button type="button" class="tab-btn ${isSignup ? 'active' : ''}" id="authTabSignup">Registrarme</button>
@@ -437,24 +587,27 @@
             ${isSignup ? `
               <div class="field">
                 <label for="auName">Nombre completo *</label>
-                <input id="auName" name="fullName" class="input" required placeholder="Ej. Ana Gómez" />
+                <input id="auName" name="fullName" class="input" required autocomplete="name" placeholder="Ej. Ana Gómez" />
               </div>
               <div class="field">
                 <label for="auPhone">Teléfono (+58) *</label>
-                <input id="auPhone" name="phone" class="input tabular" required placeholder="+58 412-000-0000" />
+                <input id="auPhone" name="phone" class="input tabular" required autocomplete="tel" placeholder="+58 412-000-0000" />
               </div>
               <div class="field">
                 <label for="auCompany">Negocio o proyecto (opcional)</label>
-                <input id="auCompany" name="company" class="input" placeholder="Ej. Estudio Digital" />
+                <input id="auCompany" name="company" class="input" autocomplete="organization" placeholder="Ej. Estudio Digital" />
               </div>
             ` : ''}
             <div class="field">
               <label for="auEmail">Correo electrónico *</label>
-              <input id="auEmail" name="email" type="email" class="input" required placeholder="tu@correo.com" />
+              <input id="auEmail" name="email" type="email" class="input" required autocomplete="username" placeholder="tu@correo.com" />
             </div>
             <div class="field">
               <label for="auPass">Contraseña *</label>
-              <input id="auPass" name="password" type="password" minlength="6" class="input" required placeholder="Mínimo 6 caracteres" />
+              <input id="auPass" name="password" type="password" minlength="6" class="input" required autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="Mínimo 6 caracteres" />
+            </div>
+            <div class="google-pwd-tip">
+              <strong>Recuerda guardar tu acceso en Google:</strong> guarda este correo y contraseña en tu cuenta de Google. Si los olvidas, dependerás de que la agencia verifique tus datos de nuevo manualmente para cambiar tu contraseña.
             </div>
             <div id="auErr"></div>
             <button type="submit" class="btn btn-primary btn-full" id="auSubmitBtn">
@@ -493,7 +646,6 @@
             if (error) throw error;
             if (data && data.user) {
               state.sessionUser = data.user;
-              // Insert real client account record so it appears in admin dashboard
               await supabaseClient.from('client_accounts').upsert([{
                 user_id: data.user.id,
                 email,
@@ -503,20 +655,36 @@
               }], { onConflict: 'user_id' });
             }
             await loadClientData();
+            renderProfilePanel();
+            const cb = state.pendingAfterAuth;
+            state.pendingAfterAuth = null;
             openModal({
               title: 'Cuenta creada',
               size: 'sm',
-              bodyHtml: `<div class="alert alert-ok">Tu cuenta <strong>${esc(email)}</strong> ya está registrada${data && !data.session ? '. Revisa tu correo si Supabase solicita confirmar el enlace.' : ' y lista para usar.'}</div>`,
+              bodyHtml: `
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="alert alert-ok">Tu cuenta <strong>${esc(email)}</strong> ya está registrada${data && !data.session ? '. Revisa tu correo si Supabase solicita confirmar el enlace.' : ' y lista para usar.'}</div>
+                  <div class="google-pwd-tip">Acepta cuando <strong>Google</strong> te pregunte si deseas guardar tu usuario y contraseña. Así no tendrás que solicitar verificación manual en caso de olvidarla.</div>
+                </div>`,
               footHtml: `<button type="button" class="btn btn-primary btn-sm" id="auOkBtn">Continuar</button>`,
             });
-            document.getElementById('auOkBtn').onclick = closeModal;
+            document.getElementById('auOkBtn').onclick = () => {
+              closeModal();
+              if (state.route === 'contacto' || state.route === 'soporte') render();
+              if (cb) cb();
+            };
           } else {
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) throw error;
             state.sessionUser = data.user;
             await loadClientData();
+            renderProfilePanel();
+            const cb = state.pendingAfterAuth;
+            state.pendingAfterAuth = null;
             closeModal();
-            openMyAccountModal();
+            if (state.route === 'contacto' || state.route === 'soporte') render();
+            if (cb) cb();
+            else openMyAccountModal();
           }
         } catch (err) {
           errBox.innerHTML = `<div class="alert alert-error">${esc(err.message || 'No se pudo completar el acceso.')}</div>`;
@@ -574,23 +742,30 @@
       : `<p style="font-size:0.85rem;color:var(--muted);">No has recibido notificaciones todavía.</p>`;
 
     openModal({
-      title: 'Mi Cuenta Appex',
+      title: 'Mi Cuenta · Appex Studio',
       desc: state.sessionUser.email || '',
       size: 'lg',
       bodyHtml: `
+        ${browserNotifStatus() === 'default' ? `<div class="alert alert-info" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;"><span>Activa las notificaciones del navegador para enterarte al instante cuando tu proyecto avance.</span><button type="button" class="btn btn-primary btn-sm" id="accEnableNotifBtn">Activar avisos</button></div>` : ''}
         <h3 style="font-size:1rem;margin-bottom:10px;">Tus servicios y conteo de 30 días</h3>
         ${ordersHtml}
         <h3 style="font-size:1rem;margin:20px 0 8px;">Notificaciones recibidas</h3>
         <div style="border-top:1px solid var(--border);">${notifsHtml}</div>`,
       footHtml: `
         <button type="button" class="btn btn-outline btn-sm" id="accCloseBtn">Cerrar</button>
+        <button type="button" class="btn btn-outline btn-sm" id="accSupportBtn">Soporte técnico</button>
         <button type="button" class="btn btn-primary btn-sm" id="accNewOrderBtn">Solicitar nuevo servicio</button>`,
     });
+    const enb = document.getElementById('accEnableNotifBtn');
+    if (enb) enb.onclick = async () => { await requestBrowserNotifications(); openMyAccountModal(); };
     document.getElementById('accCloseBtn').onclick = closeModal;
+    document.getElementById('accSupportBtn').onclick = () => { closeModal(); navigate('soporte'); };
     document.getElementById('accNewOrderBtn').onclick = () => openHireModal(state.plans[0].id, 'trial');
   }
 
-  async function loadClientData() {
+  let notifPollTimer = null;
+
+  async function loadClientData(isPoll = false) {
     if (!supabaseClient || !state.sessionUser) return;
     try {
       const [ordRes, notRes] = await Promise.all([
@@ -598,27 +773,90 @@
         supabaseClient.from('client_notifications').select('*').order('created_at', { ascending: false }),
       ]);
       if (!ordRes.error && Array.isArray(ordRes.data)) state.clientOrders = ordRes.data;
-      if (!notRes.error && Array.isArray(notRes.data)) state.clientNotifs = notRes.data;
+      if (!notRes.error && Array.isArray(notRes.data)) {
+        const fresh = notRes.data;
+        if (isPoll) {
+          fresh.forEach((n) => {
+            if (!n.is_read && !state.knownNotifIds.has(n.id)) {
+              pushNativeNotif(n);
+            }
+          });
+        }
+        state.knownNotifIds = new Set(fresh.map((n) => n.id));
+        state.clientNotifs = fresh;
+      }
       renderNotifPanel();
+      if (!notifPollTimer) {
+        notifPollTimer = setInterval(() => {
+          if (state.sessionUser) void loadClientData(true);
+        }, 30000);
+      }
     } catch {}
   }
 
-  // Supabase live sync for editable carousel plans + current session
+  function normalizePortfolioRow(row) {
+    let imgs = [];
+    if (Array.isArray(row.images)) imgs = row.images.filter(Boolean);
+    else if (typeof row.images === 'string' && row.images.trim()) {
+      try { const parsed = JSON.parse(row.images); if (Array.isArray(parsed)) imgs = parsed.filter(Boolean); } catch {}
+    }
+    if (!imgs.length && row.image_url) imgs = [row.image_url];
+    const specs = Array.isArray(row.specs)
+      ? row.specs
+      : String(row.specs || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    return {
+      id: String(row.id || row.slug || Math.random()),
+      slug: row.slug || '',
+      title: row.title || 'Proyecto',
+      category: row.category || 'Sistemas Digitales',
+      year: row.year || '2027',
+      metric: row.metric || 'Proyecto real',
+      summary: row.summary || '',
+      image_url: imgs[0] || row.image_url || '',
+      images: imgs,
+      project_url: row.project_url || '',
+      specs,
+    };
+  }
+
+  // Supabase live sync: exchange rate/Pago Móvil, editable carousel plans, real portfolio & session
   async function syncSupabase() {
     if (!supabaseClient) return;
     try {
       const { data: sessionData } = await supabaseClient.auth.getSession();
       if (sessionData && sessionData.session && sessionData.session.user) {
         state.sessionUser = sessionData.session.user;
-        await loadClientData();
+        await loadClientData(false);
       } else {
         renderNotifPanel();
       }
 
-      const planRes = await supabaseClient
-        .from('agency_plans')
-        .select('*')
-        .order('sort_order', { ascending: true });
+      const [setRes, planRes, portRes] = await Promise.all([
+        supabaseClient.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+        supabaseClient.from('agency_plans').select('*').order('sort_order', { ascending: true }),
+        supabaseClient.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
+      ]);
+
+      let needsRender = false;
+
+      if (!setRes.error && setRes.data) {
+        const s = setRes.data;
+        state.rates = {
+          usdToVes: Number(s.usd_to_ves) || DATA.exchangeRates.usdToVes,
+          eurToUsd: Number(s.eur_to_usd) || DATA.exchangeRates.eurToUsd,
+          referenceDate: s.rate_date || DATA.exchangeRates.referenceDate,
+          note: s.rate_note || DATA.exchangeRates.note,
+        };
+        state.pagoMovil = {
+          bankCode: s.pm_bank_code || DATA.pagoMovil.bankCode,
+          bankName: s.pm_bank_name || DATA.pagoMovil.bankName,
+          phone: s.pm_phone || DATA.pagoMovil.phone,
+          phoneDisplay: s.pm_phone || DATA.pagoMovil.phoneDisplay,
+          idNumber: s.pm_id_number || DATA.pagoMovil.idNumber,
+          idDisplay: s.pm_id_number ? 'V-' + s.pm_id_number : DATA.pagoMovil.idDisplay,
+        };
+        needsRender = true;
+      }
 
       if (!planRes.error && Array.isArray(planRes.data)) {
         const entornoRows = planRes.data.filter((r) => String(r.plan_key || '').startsWith('entorno-'));
@@ -633,16 +871,23 @@
             project_price: Number(row.project_price) || Number(row.monthly_price) || 0,
             billing_label: 'Mensual · Renovación cada 30 días',
             trial_label: row.trial_label || 'Primer mes gratis ($0,00 USD)',
-            slots_label: row.slots_label || '15/15 cupos · Mensual',
+            slots_label: row.slots_label || '15/15 cupos · Lanzamiento 2027',
             subadmins: Number(row.subadmins) || 3,
             storage_quota: row.storage_quota || '5 GB',
             featured: Boolean(row.featured),
             ideal_for: row.ideal_for || '',
             features: String(row.features || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
           }));
-          render();
+          needsRender = true;
         }
       }
+
+      if (!portRes.error && Array.isArray(portRes.data)) {
+        state.portfolio = portRes.data.map(normalizePortfolioRow);
+        needsRender = true;
+      }
+
+      if (needsRender) render();
     } catch (err) {
       console.warn('Supabase sync info:', err);
     }
@@ -836,7 +1081,7 @@
       <div class="pago-box">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
           <strong style="font-size:0.9rem;color:var(--text-strong);">Conversor guía (USD / EUR / VES)</strong>
-          <span class="tabular" style="font-size:0.75rem;color:var(--muted);">Tasa ref. ${esc(DATA.exchangeRates.referenceDate)}</span>
+          <span class="tabular" style="font-size:0.75rem;color:var(--muted);">Tasa: Bs. ${fmtNum(state.rates.usdToVes)} · ${esc(state.rates.referenceDate)}</span>
         </div>
         <div style="margin-top:10px;display:flex;align-items:center;gap:10px;">
           <label for="${esc(inputId)}" style="font-size:0.84rem;color:var(--text);white-space:nowrap;">Monto en USD:</label>
@@ -852,12 +1097,12 @@
             <strong id="${esc(inputId)}_eur">€${fmtNum(usdToEur(val))}</strong>
           </div>
           <div class="converter-tile">
-            <span>Bolívares (VES ref.)</span>
+            <span>Bolívares (VES)</span>
             <strong id="${esc(inputId)}_ves">Bs. ${fmtNum(usdToVes(val))}</strong>
           </div>
         </div>
         <p style="margin-top:10px;font-size:0.76rem;color:var(--muted);line-height:1.45;">
-          ${esc(DATA.exchangeRates.note)}
+          ${esc(state.rates.note)}
         </p>
       </div>`;
   }
@@ -1180,68 +1425,111 @@
       </div>`;
   }
 
+  function openGalleryLightbox(projectId, startIdx = 0) {
+    const item = state.portfolio.find((p) => String(p.id) === String(projectId));
+    if (!item) return;
+    const imgs = item.images && item.images.length ? item.images : (item.image_url ? [item.image_url] : []);
+    if (!imgs.length) return;
+    let current = Math.max(0, Math.min(imgs.length - 1, startIdx));
+    const draw = () => {
+      openModal({
+        title: item.title,
+        desc: item.category + ' · ' + item.year + (imgs.length > 1 ? ' · Imagen ' + (current + 1) + ' de ' + imgs.length : ''),
+        size: 'lg',
+        bodyHtml: `
+          <img class="port-lightbox-img" src="${esc(imgs[current])}" alt="${esc(item.title)}" />
+          ${imgs.length > 1 ? `
+            <div style="display:flex;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap;">
+              ${imgs.map((u, i) => `<button type="button" class="port-thumb ${i === current ? 'active' : ''}" data-lb-idx="${i}" aria-label="Ver imagen ${i + 1}"><img src="${esc(u)}" alt="" /></button>`).join('')}
+            </div>` : ''}`,
+        footHtml: `
+          ${item.project_url ? `<a class="btn btn-primary btn-sm" href="${esc(item.project_url)}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}
+          <button type="button" class="btn btn-outline btn-sm" id="lbCloseBtn">Cerrar</button>`,
+      });
+      document.getElementById('lbCloseBtn').onclick = closeModal;
+      document.querySelectorAll('[data-lb-idx]').forEach((b) => {
+        b.onclick = () => { current = Number(b.getAttribute('data-lb-idx')) || 0; draw(); };
+      });
+    };
+    draw();
+  }
+
   function viewPortafolio() {
-    const cats = ['Todos', 'Software a Medida', 'Sistemas Digitales', 'Tienda Exprés', 'Web Pro'];
+    const cats = ['Todos', ...Array.from(new Set(state.portfolio.map((p) => p.category).filter(Boolean)))];
     const items =
       state.portfolioFilter === 'Todos'
         ? state.portfolio
         : state.portfolio.filter((p) => p.category === state.portfolioFilter);
+
+    const gridHtml = items.length
+      ? `<div class="grid-2">
+          ${items
+            .map((item) => {
+              const imgs = item.images && item.images.length ? item.images : (item.image_url ? [item.image_url] : []);
+              const activeIdx = Math.min(Math.max(0, state.portfolioActiveImg[item.id] || 0), Math.max(0, imgs.length - 1));
+              const activeUrl = imgs[activeIdx] || '';
+              return `
+                <article class="project-card reveal">
+                  ${activeUrl ? `
+                    <div class="port-stage" data-open-lightbox="${esc(item.id)}" data-lb-start="${activeIdx}">
+                      <img class="port-stage-blur" src="${esc(activeUrl)}" alt="" aria-hidden="true" />
+                      <img class="port-stage-main" src="${esc(activeUrl)}" alt="${esc(item.title)}" loading="lazy" />
+                    </div>` : ''}
+                  ${imgs.length > 1 ? `
+                    <div class="port-thumbs">
+                      ${imgs.map((u, i) => `
+                        <button type="button" class="port-thumb ${i === activeIdx ? 'active' : ''}" data-port-thumb="${esc(item.id)}" data-img-idx="${i}" aria-label="Ver captura ${i + 1}">
+                          <img src="${esc(u)}" alt="" loading="lazy" />
+                        </button>`).join('')}
+                    </div>` : ''}
+                  <div class="project-body">
+                    <div class="meta-line">
+                      <span>${esc(item.category)}</span>
+                      <span class="meta-sep">·</span>
+                      <span>${esc(item.year)}</span>
+                      ${item.metric ? `<span class="meta-sep">·</span><span style="color:var(--blue);font-weight:600;">${esc(item.metric)}</span>` : ''}
+                    </div>
+                    <h3>${esc(item.title)}</h3>
+                    <p>${esc(item.summary)}</p>
+                    ${(item.specs || []).length ? `<ul class="check-list" style="margin-top:14px;margin-bottom:12px;">${item.specs.map((sp) => `<li>${esc(sp)}</li>`).join('')}</ul>` : ''}
+                    <div style="margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;padding-top:10px;">
+                      ${item.project_url ? `<a class="btn btn-primary btn-sm" href="${esc(item.project_url)}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}
+                      <button type="button" class="btn btn-outline btn-sm" data-nav="contacto">Solicitar algo similar</button>
+                    </div>
+                  </div>
+                </article>`;
+            })
+            .join('')}
+        </div>`
+      : `<div class="card" style="text-align:center;padding:42px 24px;">
+          <h3 style="margin-bottom:8px;">Próximos proyectos reales en publicación</h3>
+          <p style="color:var(--muted);max-width:460px;margin:0 auto 18px;font-size:0.92rem;">
+            Este portafolio muestra exclusivamente los proyectos reales cargados desde el Panel Administrativo de Appex Studio.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-nav="contacto">Cotizar mi proyecto</button>
+        </div>`;
+
     return `
       <div class="view-enter">
         <section class="page-hero bg-band hero-on-photo" style="padding:72px 0 56px;">
           <img class="bg-band-img" src="${esc(DATA.images.cloud)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container">
-            <p class="kicker">Portafolio</p>
+            <p class="kicker">Portafolio real · Appex Studio</p>
             <h1>Plataformas web y sistemas construidos</h1>
             <p class="lead">
-              Ejemplos reales de entornos administrativos, catálogos web rápidos, arquitectura cloud y sitios de conversión desarrollados por Appex.
+              Proyectos reales publicados desde nuestro panel administrativo, con galería multi-imagen adaptada a cualquier tamaño y enlace directo a cada web.
             </p>
           </div>
         </section>
 
         <section class="section">
           <div class="container">
-            <div class="filter-bar">
-              ${cats
-                .map(
-                  (c) => `
-                <button type="button" class="filter-btn ${state.portfolioFilter === c ? 'active' : ''}" data-port-filter="${esc(c)}">
-                  ${esc(c)}
-                </button>`,
-                )
-                .join('')}
-            </div>
-
-            <div class="grid-2">
-              ${items
-                .map(
-                  (item) => `
-                <article class="project-card">
-                  <div class="project-media">
-                    <img src="${esc(item.image_url)}" alt="${esc(item.title)}" loading="lazy" />
-                  </div>
-                  <div class="project-body">
-                    <div class="meta-line">
-                      <span>${esc(item.category)}</span>
-                      <span class="meta-sep">·</span>
-                      <span>${esc(item.year)}</span>
-                      <span class="meta-sep">·</span>
-                      <span style="color:var(--blue);font-weight:600;">${esc(item.metric)}</span>
-                    </div>
-                    <h3>${esc(item.title)}</h3>
-                    <p>${esc(item.summary)}</p>
-                    <ul class="check-list" style="margin-top:14px;margin-bottom:12px;">
-                      ${(item.specs || []).map((sp) => `<li>${esc(sp)}</li>`).join('')}
-                    </ul>
-                    <div style="margin-top:auto;">
-                      <button type="button" class="btn btn-outline btn-sm" data-nav="contacto">Solicitar algo similar</button>
-                    </div>
-                  </div>
-                </article>`,
-                )
-                .join('')}
-            </div>
+            ${cats.length > 1 ? `
+              <div class="filter-bar">
+                ${cats.map((c) => `<button type="button" class="filter-btn ${state.portfolioFilter === c ? 'active' : ''}" data-port-filter="${esc(c)}">${esc(c)}</button>`).join('')}
+              </div>` : ''}
+            ${gridHtml}
           </div>
         </section>
       </div>`;
@@ -1308,9 +1596,12 @@
         <section class="section">
           <div class="container">
             <div class="grid-2" style="align-items:start;">
+              ${
+                state.sessionUser
+                  ? `
               <form id="contactForm" class="card-glass">
                 <h2 style="font-size:1.3rem;margin-bottom:6px;">Envíanos un mensaje</h2>
-                <p style="font-size:0.88rem;color:var(--muted);margin-bottom:18px;">Respondemos en menos de 24 h hábiles.</p>
+                <p style="font-size:0.88rem;color:var(--muted);margin-bottom:18px;">Respondemos en menos de 24 h hábiles. Sesión activa: <strong>${esc(state.sessionUser.email || '')}</strong></p>
                 <div class="form-grid">
                   <div class="field">
                     <label for="cName">Nombre completo *</label>
@@ -1322,7 +1613,7 @@
                   </div>
                   <div class="field full">
                     <label for="cEmail">Correo electrónico *</label>
-                    <input id="cEmail" name="email" type="email" class="input" required placeholder="tu@correo.com" />
+                    <input id="cEmail" name="email" type="email" class="input" required value="${esc(state.sessionUser.email || '')}" placeholder="tu@correo.com" />
                   </div>
                   <div class="field full">
                     <label for="cTopic">¿Qué necesitas?</label>
@@ -1341,7 +1632,23 @@
                 </div>
                 <div id="contactErr" style="margin-top:12px;"></div>
                 <button type="submit" class="btn btn-primary btn-full" style="margin-top:16px;">Enviar solicitud</button>
-              </form>
+              </form>`
+                  : `
+              <div class="card-glass auth-gate-card">
+                <div class="appex-lock-badge" style="margin:0 auto 4px;" aria-hidden="true">!</div>
+                <h2 style="font-size:1.35rem;color:var(--text-strong);">Inicia sesión para cotizar o solicitar</h2>
+                <p style="font-size:0.92rem;color:var(--muted);max-width:410px;line-height:1.58;">
+                  Por seguridad y para que puedas recibir notificaciones en vivo y controlar tu servicio, debes iniciar sesión o registrarte antes de llenar el formulario.
+                </p>
+                <div class="google-pwd-tip" style="max-width:410px;text-align:left;">
+                  <strong>Consejo:</strong> guarda tu usuario y contraseña en <strong>Google</strong>; de lo contrario dependerás de verificación manual por la agencia para cambiar tu contraseña.
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
+                  <button type="button" class="btn btn-primary" id="contactLoginGateBtn">Iniciar sesión</button>
+                  <button type="button" class="btn btn-outline" id="contactSignupGateBtn">Crear cuenta gratis</button>
+                </div>
+              </div>`
+              }
 
               <div style="display:flex;flex-direction:column;gap:20px;">
                 <div class="card">
@@ -1359,6 +1666,10 @@
                     <span style="color:var(--text-strong);font-weight:500;text-align:right;">${esc(DATA.contact.schedule)}</span>
                   </div>
                   <div class="pago-row">
+                    <span>Ubicación</span>
+                    <span style="color:var(--text-strong);font-weight:500;text-align:right;">${esc(DATA.contact.location)}</span>
+                  </div>
+                  <div class="pago-row">
                     <span>Identificación fiscal</span>
                     <strong>${esc(DATA.contact.taxDoc)}</strong>
                   </div>
@@ -1368,15 +1679,19 @@
                   <h3 style="font-size:1.05rem;margin-bottom:8px;">Datos oficiales de Pago Móvil</h3>
                   <div class="pago-row">
                     <span>Banco</span>
-                    <strong>${esc(DATA.pagoMovil.bankName)} (${esc(DATA.pagoMovil.bankCode)})</strong>
+                    <strong>${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</strong>
                   </div>
                   <div class="pago-row">
                     <span>Teléfono</span>
-                    <strong>${esc(DATA.pagoMovil.phone)}</strong>
+                    <strong>${esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone)}</strong>
                   </div>
                   <div class="pago-row">
                     <span>Cédula / Doc.</span>
-                    <strong>${esc(DATA.pagoMovil.idNumber)}</strong>
+                    <strong>${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</strong>
+                  </div>
+                  <div class="pago-row">
+                    <span>Tasa guía USD → Bs.</span>
+                    <strong class="tabular">Bs. ${fmtNum(state.rates.usdToVes)}</strong>
                   </div>
                 </div>
               </div>
@@ -1446,8 +1761,452 @@
       </div>`;
   }
 
-  // MODAL: Contratación de Entorno Digital (vinculado a client_orders + leads + cuenta de cliente)
+  // Image compression helper for Pago Móvil proof receipts
+  function compressReceiptImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('No se pudo leer la imagen del comprobante.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => resolve(String(reader.result));
+        img.onload = () => {
+          const maxSide = 960;
+          let w = img.width || 800;
+          let h = img.height || 800;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+            else { w = Math.round((w * maxSide) / h); h = maxSide; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Interactive Support Technical Chatbot (100% real Supabase lookup + stacked Pago Móvil modals)
+  function viewSoporte() {
+    return `
+      <div class="view-enter">
+        <section class="page-hero bg-band hero-on-photo" style="padding:68px 0 50px;">
+          <img class="bg-band-img" src="${esc(DATA.images.cloud)}" alt="" aria-hidden="true" />
+          <div class="bg-band-scrim scrim-hero-dark"></div>
+          <div class="container">
+            <p class="kicker">Asistente de Soporte Técnico</p>
+            <h1>¿En qué podemos ayudarte hoy?</h1>
+            <p class="lead">
+              Verifica si tu servicio está suspendido, envía tu comprobante de Pago Móvil para reactivarlo, reporta errores técnicos o contacta a nuestra agencia.
+            </p>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="container">
+            <div class="support-shell">
+              <div class="support-head">
+                <div class="support-head-left">
+                  <div class="support-avatar" aria-hidden="true">AS</div>
+                  <div>
+                    <strong style="display:block;font-size:0.98rem;">Soporte Appex <span style="color:#93c5fd;">Studio</span></strong>
+                    <span style="font-size:0.78rem;color:#cbd5e1;">${state.sessionUser ? 'Conectado: ' + esc(state.sessionUser.email || '') : 'Asistente interactivo · Verificación en vivo'}</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="supResetBtn" style="color:#fff;border-color:rgba(255,255,255,0.32);background:rgba(255,255,255,0.08);">Reiniciar chat</button>
+              </div>
+              <div class="support-thread" id="supportThread" aria-live="polite"></div>
+              <div class="support-foot">
+                <span style="font-size:0.82rem;color:var(--muted);">Los Puertos de Altagracia, Zulia · Atención directa</span>
+                <a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, necesito asistencia técnica con mi servicio.'))}" target="_blank" rel="noopener noreferrer">
+                  Contactar agencia por WhatsApp ↗
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  // Pop-up #1: Datos de Pago Móvil con botón "¿Ya realizaste el pago?"
+  function openSuspendedPayModal(order, onProofSubmitted) {
+    const amountUsd = Number(order.amount_usd || 0) > 0 ? Number(order.amount_usd) : 5;
+    const amountVes = usdToVes(amountUsd);
+    openModal({
+      title: 'Realizar pago · Reactivación de servicio',
+      desc: (order.service_name || 'Servicio') + (order.site_slug ? ' · ' + order.site_slug : ''),
+      size: 'sm',
+      bodyHtml: `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <p style="font-size:0.9rem;color:var(--text);line-height:1.5;">
+            Realiza tu <strong>Pago Móvil</strong> con los siguientes datos oficiales de Appex Studio y luego pulsa el botón para reportar tu comprobante.
+          </p>
+          <div class="pago-box">
+            <div class="pago-row"><span>Banco</span><strong>${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</strong></div>
+            <div class="pago-row">
+              <span>Teléfono</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong class="tabular">${esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone)}</strong>
+                <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.phone)}">Copiar</button>
+              </div>
+            </div>
+            <div class="pago-row">
+              <span>Cédula / Doc.</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong class="tabular">${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</strong>
+                <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.idNumber)}">Copiar</button>
+              </div>
+            </div>
+            <div class="pago-row">
+              <span>Monto USD</span>
+              <strong class="tabular">$${fmtNum(amountUsd)} USD</strong>
+            </div>
+            <div class="pago-row">
+              <span>Monto en Bs.</span>
+              <strong class="tabular" style="color:var(--blue);">Bs. ${fmtNum(amountVes)}</strong>
+            </div>
+            <div class="pago-row">
+              <span>Tasa guía</span>
+              <span class="tabular" style="font-size:0.8rem;color:var(--muted);">Bs. ${fmtNum(state.rates.usdToVes)} · ${esc(state.rates.date || '')}</span>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="btn btn-primary btn-full" id="alreadyPaidBtn">¿Ya realizaste el pago?</button>
+            <button type="button" class="btn btn-outline btn-full" id="cancelPmBtn">Cancelar</button>
+          </div>
+        </div>`,
+    });
+    document.querySelectorAll('[data-copy-pm]').forEach((b) => {
+      b.onclick = () => copyText(b.getAttribute('data-copy-pm'), b);
+    });
+    document.getElementById('cancelPmBtn').onclick = closeModal;
+    document.getElementById('alreadyPaidBtn').onclick = () => openPaymentProofModal(order, amountUsd, amountVes, onProofSubmitted);
+  }
+
+  // Pop-up #2 (ENCIMA del primero): Número de referencia + subida de comprobante -> payment_reports
+  function openPaymentProofModal(order, amountUsd, amountVes, onProofSubmitted) {
+    let receiptDataUrl = '';
+    openModal2({
+      title: 'Subir comprobante de pago',
+      desc: 'Lo verificaremos manualmente en el panel de Pagos para reactivar tu servicio.',
+      size: 'sm',
+      bodyHtml: `
+        <form id="proofReportForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="alert alert-info" style="font-size:0.82rem;">
+            Servicio: <strong>${esc(order.service_name || 'Servicio')}</strong> · $${fmtNum(amountUsd)} USD (Bs. ${fmtNum(amountVes)})
+          </div>
+          <div class="field">
+            <label for="prRef">Número de referencia *</label>
+            <input id="prRef" name="payment_ref" class="input tabular" required placeholder="Ej. 00458912" />
+          </div>
+          <div class="field">
+            <label for="prFile">Comprobante (captura de pantalla) *</label>
+            <input id="prFile" name="receipt" type="file" accept="image/*" required class="input" style="padding:8px;" />
+            <img id="prPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
+          </div>
+          <div class="field">
+            <label for="prNotes">Observaciones (opcional)</label>
+            <textarea id="prNotes" name="notes" class="textarea" rows="2" placeholder="Banco emisor, titular o comentario breve"></textarea>
+          </div>
+          <div id="prErr"></div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="prCancelBtn">Volver</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="prSubmitBtn">Enviar comprobante</button>
+          </div>
+        </form>`,
+    });
+
+    document.getElementById('prCancelBtn').onclick = closeModal2;
+    document.getElementById('prFile').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      const prev = document.getElementById('prPreview');
+      if (!file) { receiptDataUrl = ''; return; }
+      try {
+        receiptDataUrl = await compressReceiptImage(file);
+        if (prev) { prev.src = receiptDataUrl; prev.classList.remove('hidden'); }
+      } catch (err) {
+        document.getElementById('prErr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
+      }
+    };
+
+    document.getElementById('proofReportForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('prErr');
+      errBox.innerHTML = '';
+      if (!supabaseClient || !state.sessionUser) {
+        errBox.innerHTML = '<div class="alert alert-error">Debes mantener tu sesión iniciada para enviar el comprobante.</div>';
+        return;
+      }
+      if (!receiptDataUrl) {
+        errBox.innerHTML = '<div class="alert alert-warn">Sube la captura del comprobante antes de enviar.</div>';
+        return;
+      }
+      const fd = new FormData(e.target);
+      const ref = String(fd.get('payment_ref') || '').trim();
+      const notes = String(fd.get('notes') || '').trim();
+      const btn = document.getElementById('prSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Enviando...';
+
+      const { error } = await supabaseClient.from('payment_reports').insert([{
+        order_id: order.id || null,
+        user_id: state.sessionUser.id,
+        client_email: state.sessionUser.email || order.client_email || '',
+        client_name: order.client_name || (state.sessionUser.user_metadata && state.sessionUser.user_metadata.full_name) || '',
+        service_name: order.service_name || '',
+        site_slug: order.site_slug || '',
+        amount_usd: amountUsd,
+        amount_ves: Number(amountVes.toFixed(2)),
+        usd_rate: Number(state.rates.usdToVes || 0),
+        payment_ref: ref,
+        receipt_url: receiptDataUrl,
+        notes,
+        status: 'Pendiente',
+      }]);
+
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = 'Enviar comprobante';
+        errBox.innerHTML = `<div class="alert alert-error">No se pudo guardar el comprobante: ${esc(error.message)}</div>`;
+        return;
+      }
+
+      closeModal2();
+      closeModal();
+      if (typeof onProofSubmitted === 'function') onProofSubmitted(ref, order);
+    };
+  }
+
+  function bindSupportChatbot() {
+    const thread = document.getElementById('supportThread');
+    const resetBtn = document.getElementById('supResetBtn');
+    if (!thread) return;
+
+    const scrollBottom = () => {
+      thread.scrollTop = thread.scrollHeight;
+    };
+
+    const addMsg = (role, html) => {
+      const row = document.createElement('div');
+      row.className = 'chat-row ' + role;
+      row.innerHTML = `<div class="chat-bubble ${role}">${html}</div>`;
+      thread.appendChild(row);
+      scrollBottom();
+      return row;
+    };
+
+    const addRaw = (role, html) => {
+      const row = document.createElement('div');
+      row.className = 'chat-row ' + role;
+      row.innerHTML = html;
+      thread.appendChild(row);
+      scrollBottom();
+      return row;
+    };
+
+    const showMainMenu = (intro = '') => {
+      if (intro) addMsg('bot', intro);
+      const wrap = addRaw('bot', `
+        <div class="chat-options">
+          <button type="button" class="chat-opt-btn danger" data-bot="suspended">Mi servicio ha sido suspendido</button>
+          <button type="button" class="chat-opt-btn" data-bot="errors">Mi web presenta errores</button>
+          <button type="button" class="chat-opt-btn" data-bot="others">Otros motivos</button>
+          <a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, quiero contactar con la agencia directamente.'))}" target="_blank" rel="noopener noreferrer">Contactar agencia por WhatsApp ↗</a>
+        </div>`);
+      wrap.querySelector('[data-bot="suspended"]').onclick = handleSuspended;
+      wrap.querySelector('[data-bot="errors"]').onclick = handleErrors;
+      wrap.querySelector('[data-bot="others"]').onclick = handleOthers;
+    };
+
+    const handleSuspended = async () => {
+      addMsg('user', 'Mi servicio ha sido suspendido');
+      if (!state.sessionUser) {
+        const ask = addRaw('bot', `
+          <div class="chat-bubble bot">
+            Para revisar en nuestra base de datos si tu servicio fue suspendido por falta de pago, primero debes <strong>iniciar sesión</strong> con la cuenta vinculada a tu proyecto.
+          </div>
+          <div class="chat-options">
+            <button type="button" class="chat-opt-btn" data-sup-login>Iniciar sesión ahora</button>
+            <button type="button" class="chat-opt-btn" data-sup-back>Volver al menú</button>
+          </div>`);
+        ask.querySelector('[data-sup-login]').onclick = () => openAuthModal('login', () => {
+          addMsg('bot', 'Sesión iniciada. Consultando el estado real de tus servicios...');
+          void checkSuspendedOrders();
+        });
+        ask.querySelector('[data-sup-back]').onclick = () => showMainMenu('¿En qué más te puedo ayudar?');
+        return;
+      }
+      await checkSuspendedOrders();
+    };
+
+    const checkSuspendedOrders = async () => {
+      addMsg('bot', 'Consultando tu cuenta en la base de datos de Appex Studio...');
+      if (!supabaseClient) {
+        addMsg('bot', 'No se pudo conectar con la base de datos en este momento.');
+        return;
+      }
+      const { data, error } = await supabaseClient.from('client_orders').select('*').order('created_at', { ascending: false });
+      if (error) {
+        addMsg('bot', 'Ocurrió un error al consultar tus servicios: ' + esc(error.message));
+        showMainMenu();
+        return;
+      }
+      state.clientOrders = Array.isArray(data) ? data : [];
+      const suspended = state.clientOrders.filter((o) => {
+        const ge = Boolean(o.grace_until && Date.now() > new Date(o.grace_until).getTime());
+        return Boolean(o.site_disabled || o.status === 'Suspendida' || ge);
+      });
+
+      if (!suspended.length) {
+        const summary = state.clientOrders.length
+          ? 'No encontramos ningún servicio bloqueado por falta de pago en tu cuenta (' + esc(state.sessionUser.email || '') + '). Tus proyectos registrados: ' + state.clientOrders.map((o) => '<strong>' + esc(o.service_name) + '</strong> (' + esc(o.status) + ')').join(', ') + '.'
+          : 'No encontramos servicios registrados con el correo <strong>' + esc(state.sessionUser.email || '') + '</strong>. Si contrataste con otro correo, inicia sesión con ese correo o escríbenos por WhatsApp.';
+        addMsg('bot', summary);
+        showMainMenu('¿Necesitas revisar otra cosa?');
+        return;
+      }
+
+      suspended.forEach((o) => {
+        const amtUsd = Number(o.amount_usd || 0) > 0 ? Number(o.amount_usd) : 5;
+        const amtVes = usdToVes(amtUsd);
+        const card = addRaw('bot', `
+          <div class="chat-alert-card">
+            <strong style="display:block;color:#991b1b;font-size:0.96rem;margin-bottom:4px;">Tu servicio ha sido suspendido por falta de pago</strong>
+            <p style="font-size:0.86rem;color:#334155;line-height:1.5;margin:0 0 10px;">
+              Proyecto: <strong>${esc(o.service_name)}</strong>${o.company ? ' (' + esc(o.company) + ')' : ''}<br/>
+              Monto a cancelar: <strong class="tabular">$${fmtNum(amtUsd)} USD ≈ Bs. ${fmtNum(amtVes)}</strong>
+            </p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-pay-ord="${o.id}">Realizar pago</button>
+              <button type="button" class="btn btn-outline btn-sm" data-cancel-ord="${o.id}">Cancelar</button>
+            </div>
+          </div>`);
+        card.querySelector('[data-pay-ord]').onclick = () => {
+          openSuspendedPayModal(o, (ref) => {
+            addMsg('bot', 'Recibimos tu comprobante de Pago Móvil (Ref. <strong>' + esc(ref) + '</strong>) para <strong>' + esc(o.service_name) + '</strong>. Ya aparece en la sección de <strong>Pagos</strong> de nuestro equipo; apenas lo verifiquemos manualmente reactivaremos tu servicio y te llegará una notificación.');
+            showMainMenu('¿Necesitas ayuda con algo más?');
+          });
+        };
+        card.querySelector('[data-cancel-ord]').onclick = () => {
+          addMsg('user', 'Cancelar');
+          showMainMenu('Entendido. Cuando estés listo para reactivar tu servicio puedes volver aquí.');
+        };
+      });
+    };
+
+    const handleErrors = () => {
+      addMsg('user', 'Mi web presenta errores');
+      const optsHtml = state.clientOrders.length
+        ? `<div class="field"><label style="font-size:0.82rem;">¿Qué proyecto presenta el error?</label><select class="select" id="botErrProject">${state.clientOrders.map((o) => `<option value="${esc(o.service_name + (o.company ? ' - ' + o.company : ''))}">${esc(o.service_name)}</option>`).join('')}</select></div>`
+        : '';
+      const box = addRaw('bot', `
+        <div class="chat-bubble bot">Lamento el inconveniente. Cuéntanos brevemente qué error muestra tu web o app y te redirigiremos a nuestro <strong>WhatsApp técnico</strong> con el mensaje listo.</div>
+        <form class="chat-inline-form" id="botErrForm">
+          ${optsHtml}
+          <div class="field">
+            <label for="botErrText" style="font-size:0.82rem;">Describe el error *</label>
+            <textarea id="botErrText" class="textarea" rows="3" required placeholder="Ej. No carga la pantalla de inicio, sale un error al iniciar sesión, etc."></textarea>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+            <button type="button" class="btn btn-outline btn-sm" id="botErrCancel">Volver</button>
+            <button type="submit" class="btn btn-primary btn-sm">Preparar redirección a WhatsApp</button>
+          </div>
+        </form>`);
+      box.querySelector('#botErrCancel').onclick = () => showMainMenu('¿Qué otra opción necesitas?');
+      box.querySelector('#botErrForm').onsubmit = (e) => {
+        e.preventDefault();
+        const projEl = box.querySelector('#botErrProject');
+        const proj = projEl ? projEl.value : 'Mi proyecto web';
+        const txt = String(box.querySelector('#botErrText').value || '').trim();
+        addMsg('user', esc(txt));
+        const waMsg =
+          'Hola soporte técnico de Appex Studio, mi web presenta errores.\n' +
+          'Proyecto: ' + proj + '\n' +
+          (state.sessionUser ? 'Correo: ' + (state.sessionUser.email || '') + '\n' : '') +
+          'Detalle del error: ' + txt;
+        const linkWrap = addRaw('bot', `
+          <div class="chat-bubble bot">Listo, serás redirigido a nuestro <strong>WhatsApp</strong> con el reporte completo para atenderte rápido.</div>
+          <div class="chat-options">
+            <a class="chat-opt-btn wa" href="${esc(waUrl(waMsg))}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp y enviar reporte ↗</a>
+            <button type="button" class="chat-opt-btn" data-err-menu>Volver al menú</button>
+          </div>`);
+        linkWrap.querySelector('[data-err-menu]').onclick = () => showMainMenu();
+      };
+    };
+
+    const handleOthers = () => {
+      addMsg('user', 'Otros motivos');
+      const wrap = addRaw('bot', `
+        <div class="chat-bubble bot">Elige el motivo que más se parezca a lo que necesitas:</div>
+        <div class="chat-options">
+          <button type="button" class="chat-opt-btn" data-oth="status">Estado de mi proyecto / entrega</button>
+          <button type="button" class="chat-opt-btn" data-oth="password">Cambiar o recuperar mi contraseña</button>
+          <button type="button" class="chat-opt-btn" data-oth="upgrade">Agregar funciones o renovar plan</button>
+          <button type="button" class="chat-opt-btn" data-oth="billing">Dudas sobre facturación y Pago Móvil</button>
+          <button type="button" class="chat-opt-btn" data-oth="back">← Volver</button>
+        </div>`);
+      wrap.querySelector('[data-oth="status"]').onclick = async () => {
+        addMsg('user', 'Estado de mi proyecto / entrega');
+        if (!state.sessionUser) {
+          addMsg('bot', 'Inicia sesión para consultar en vivo el estado de tus solicitudes y días restantes.');
+          showMainMenu();
+          return;
+        }
+        await loadClientData();
+        if (!state.clientOrders.length) {
+          addMsg('bot', 'Aún no tienes proyectos registrados con esta cuenta.');
+        } else {
+          const lines = state.clientOrders.map((o) => {
+            const left = daysRemaining(o.due_at);
+            return '• <strong>' + esc(o.service_name) + '</strong>: ' + (o.site_disabled ? 'Suspendida' : esc(o.status)) + (o.completed_at && left !== null ? ' (' + left + ' días para renovar)' : '');
+          }).join('<br/>');
+          addMsg('bot', 'Este es el estado actual de tus servicios:<br/>' + lines);
+        }
+        showMainMenu('¿Algo más?');
+      };
+      wrap.querySelector('[data-oth="password"]').onclick = () => {
+        addMsg('user', 'Cambiar o recuperar mi contraseña');
+        addMsg('bot', 'Recuerda guardar siempre tu usuario y contraseña en el gestor de <strong>Google</strong>. Si los olvidaste, la agencia debe <strong>verificar tus datos de nuevo manualmente</strong> para ayudarte a restablecer tu acceso.');
+        addRaw('bot', `<div class="chat-options"><a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, olvidé mi contraseña y necesito verificación manual de identidad para recuperarla. Mi correo es: ' + (state.sessionUser ? state.sessionUser.email || '' : '')))}" target="_blank" rel="noopener noreferrer">Solicitar verificación por WhatsApp ↗</a></div>`);
+        showMainMenu('¿Te ayudo con otra consulta?');
+      };
+      wrap.querySelector('[data-oth="upgrade"]').onclick = () => {
+        addMsg('user', 'Agregar funciones o renovar plan');
+        addMsg('bot', 'Puedes explorar nuestros planes y servicios por proyecto o escribirnos directo para cotizar una mejora a medida.');
+        const w = addRaw('bot', `
+          <div class="chat-options">
+            <button type="button" class="chat-opt-btn" data-go-svc>Ver servicios y planes</button>
+            <a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, quiero agregar nuevas funciones o mejorar mi proyecto.'))}" target="_blank" rel="noopener noreferrer">Hablar por WhatsApp ↗</a>
+          </div>`);
+        w.querySelector('[data-go-svc]').onclick = () => navigate('servicios');
+        showMainMenu();
+      };
+      wrap.querySelector('[data-oth="billing"]').onclick = () => {
+        addMsg('user', 'Dudas sobre facturación y Pago Móvil');
+        addMsg('bot', 'Aceptamos Pago Móvil en <strong>' + esc(state.pagoMovil.bankName) + ' (' + esc(state.pagoMovil.bankCode) + ')</strong> · <strong>' + esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone) + '</strong> · <strong>' + esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber) + '</strong>. Tasa guía actual: <strong>Bs. ' + fmtNum(state.rates.usdToVes) + '</strong>. El período de gracia es de 5 días calendario tras el vencimiento.');
+        showMainMenu('¿Algo más en lo que pueda ayudarte?');
+      };
+      wrap.querySelector('[data-oth="back"]').onclick = () => showMainMenu('Volvemos al menú principal.');
+    };
+
+    const bootChat = () => {
+      thread.innerHTML = '';
+      showMainMenu('¡Hola! Soy el asistente de soporte técnico de <strong>Appex Studio</strong>. ¿Qué necesitas hoy?');
+    };
+
+    if (resetBtn) resetBtn.onclick = bootChat;
+    bootChat();
+  }
+
+  // MODAL: Contratación de Entorno Digital (EXIGE sesión iniciada)
   function openHireModal(planId, initialMode = 'trial') {
+    if (!requireAuthForAction('solicitar o contratar un Entorno Digital', () => openHireModal(planId, initialMode))) {
+      return;
+    }
     const plan = state.plans.find((p) => p.id === planId) || state.plans[0];
     state.hireMode = initialMode;
     const ves = fmtNum(usdToVes(plan.monthly_price));
@@ -1531,22 +2290,22 @@
               <div style="margin-top:16px;display:flex;flex-direction:column;gap:14px;">
                 <div class="pago-box">
                   <strong style="display:block;font-size:0.92rem;color:var(--text-strong);margin-bottom:6px;">Datos para Pago Móvil</strong>
-                  <div class="pago-row"><span>Banco</span><strong>${esc(DATA.pagoMovil.bankName)} (${esc(DATA.pagoMovil.bankCode)})</strong></div>
+                  <div class="pago-row"><span>Banco</span><strong>${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</strong></div>
                   <div class="pago-row">
                     <span>Teléfono</span>
                     <div style="display:flex;align-items:center;gap:8px;">
-                      <strong>${esc(DATA.pagoMovil.phone)}</strong>
-                      <button type="button" class="copy-mini" data-copy-val="${esc(DATA.pagoMovil.phone)}">Copiar</button>
+                      <strong>${esc(state.pagoMovil.phone)}</strong>
+                      <button type="button" class="copy-mini" data-copy-val="${esc(state.pagoMovil.phone)}">Copiar</button>
                     </div>
                   </div>
                   <div class="pago-row">
                     <span>Cédula / Doc.</span>
                     <div style="display:flex;align-items:center;gap:8px;">
-                      <strong>${esc(DATA.pagoMovil.idNumber)}</strong>
-                      <button type="button" class="copy-mini" data-copy-val="${esc(DATA.pagoMovil.idNumber)}">Copiar</button>
+                      <strong>${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</strong>
+                      <button type="button" class="copy-mini" data-copy-val="${esc(state.pagoMovil.idNumber)}">Copiar</button>
                     </div>
                   </div>
-                  <div class="pago-row"><span>Monto a transferir (ref.)</span><strong>$${fmtNum(plan.monthly_price)} USD ≈ Bs. ${ves}</strong></div>
+                  <div class="pago-row"><span>Monto a transferir (Bs.)</span><strong class="tabular">$${fmtNum(plan.monthly_price)} USD ≈ Bs. ${ves}</strong></div>
                 </div>
                 ${renderConverterWidget(plan.monthly_price, 'hireConvInput')}
                 <div class="form-grid">
@@ -1718,6 +2477,9 @@
   }
 
   function openQuoteServiceModal(serviceId) {
+    if (!requireAuthForAction('cotizar este servicio', () => openQuoteServiceModal(serviceId))) {
+      return;
+    }
     const svc = DATA.projectServices.find((s) => s.id === serviceId) || DATA.projectServices[0];
     const uEmail = state.sessionUser ? state.sessionUser.email || '' : '';
     openModal({
@@ -1796,6 +2558,7 @@
     if (state.route === 'servicios') app.innerHTML = viewServicios();
     else if (state.route === 'portafolio') app.innerHTML = viewPortafolio();
     else if (state.route === 'blog') app.innerHTML = viewBlog();
+    else if (state.route === 'soporte') app.innerHTML = viewSoporte();
     else if (state.route === 'contacto') app.innerHTML = viewContacto();
     else if (state.route === 'terminos') app.innerHTML = viewTerminos();
     else if (state.route === 'privacidad') app.innerHTML = viewPrivacidad();
@@ -1881,6 +2644,18 @@
     document.querySelectorAll('[data-port-filter]').forEach((b) => {
       b.onclick = () => { state.portfolioFilter = b.getAttribute('data-port-filter'); render(); };
     });
+    document.querySelectorAll('[data-port-thumb]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const pid = b.getAttribute('data-port-thumb');
+        const idx = Number(b.getAttribute('data-img-idx')) || 0;
+        state.portfolioActiveImg[pid] = idx;
+        render();
+      };
+    });
+    document.querySelectorAll('[data-open-lightbox]').forEach((el) => {
+      el.onclick = () => openGalleryLightbox(el.getAttribute('data-open-lightbox'), Number(el.getAttribute('data-lb-start')) || 0);
+    });
     document.querySelectorAll('[data-read-blog]').forEach((b) => {
       b.onclick = () => openBlogModal(b.getAttribute('data-read-blog'));
     });
@@ -1901,10 +2676,18 @@
     }
     bindFaqToggles();
 
+    bindSupportChatbot();
+
+    const contactLoginGateBtn = document.getElementById('contactLoginGateBtn');
+    if (contactLoginGateBtn) contactLoginGateBtn.onclick = () => openAuthModal('login', () => render());
+    const contactSignupGateBtn = document.getElementById('contactSignupGateBtn');
+    if (contactSignupGateBtn) contactSignupGateBtn.onclick = () => openAuthModal('signup', () => render());
+
     const contactForm = document.getElementById('contactForm');
     if (contactForm) {
       contactForm.onsubmit = async (e) => {
         e.preventDefault();
+        if (!requireAuthForAction('enviar una solicitud o cotización', () => render())) return;
         const fd = new FormData(contactForm);
         const errBox = document.getElementById('contactErr');
         errBox.innerHTML = '';

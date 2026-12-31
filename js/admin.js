@@ -12,7 +12,20 @@
     notice: '',
     error: '',
     v2Missing: false,
+    v3Missing: false,
+    v4Missing: false,
+    settings: {
+      usd_to_ves: 948.966,
+      eur_to_usd: 1.08,
+      rate_date: '01/01/2027',
+      rate_note: 'Tasa guía configurable desde el Panel Administrativo. Confirma el monto en Bs. antes de emitir tu Pago Móvil.',
+      pm_bank_code: '0102',
+      pm_bank_name: 'Banco de Venezuela',
+      pm_phone: '04120230496',
+      pm_id_number: '31647096',
+    },
     orders: [],
+    payments: [],
     accounts: [],
     visits: [],
     plans: [],
@@ -82,9 +95,9 @@
 
   function statusCls(status, disabled) {
     if (disabled) return 'status-err';
-    if (['Concluido', 'Reactivada', 'Contactada', 'Convertida'].includes(status)) return 'status-ok';
-    if (['En proceso de desarrollo', 'En revisión', 'Nueva'].includes(status)) return 'status-info';
-    if (['Suspendida', 'En pausa'].includes(status)) return 'status-warn';
+    if (['Concluido', 'Reactivada', 'Contactada', 'Convertida', 'Verificado'].includes(status)) return 'status-ok';
+    if (['En proceso de desarrollo', 'En revisión', 'Nueva', 'Pendiente'].includes(status)) return 'status-info';
+    if (['Suspendida', 'En pausa', 'Rechazado'].includes(status)) return 'status-warn';
     return 'status-muted';
   }
 
@@ -136,17 +149,21 @@
     if (!sb || !state.user) return;
     state.error = '';
     state.v2Missing = false;
+    state.v3Missing = false;
+    state.v4Missing = false;
 
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
-    const [leadsR, planR, portR, ordR, accR, visR] = await Promise.all([
+    const [leadsR, planR, portR, ordR, accR, visR, setR, payR] = await Promise.all([
       sb.from('leads').select('*').order('created_at', { ascending: false }),
       sb.from('agency_plans').select('*').order('sort_order', { ascending: true }),
       sb.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
       sb.from('client_orders').select('*').order('created_at', { ascending: false }),
       sb.from('client_accounts').select('*').order('created_at', { ascending: false }),
       sb.from('page_visits').select('*').gte('visited_at', monthStart).order('visited_at', { ascending: false }),
+      sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+      sb.from('payment_reports').select('*').order('created_at', { ascending: false }),
     ]);
 
     if (leadsR.error) state.error = leadsR.error.message;
@@ -163,6 +180,19 @@
       state.orders = ordR.data || [];
       state.accounts = accR.data || [];
       state.visits = visR.data || [];
+    }
+
+    if (setR.error) {
+      state.v3Missing = true;
+    } else if (setR.data) {
+      state.settings = Object.assign({}, state.settings, setR.data);
+    }
+
+    if (payR.error) {
+      state.v4Missing = true;
+      state.payments = [];
+    } else {
+      state.payments = payR.data || [];
     }
     render();
   }
@@ -197,7 +227,7 @@
         <div style="position:relative;z-index:2;width:min(100%,440px);">
           <div class="card" style="padding:36px;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
-              <strong style="font-size:1.25rem;color:var(--adm-text-strong);">Appex Panel</strong>
+              <strong style="font-size:1.25rem;color:var(--adm-text-strong);">Appex <span class="brand-studio">Studio</span></strong>
               <button type="button" class="btn btn-outline btn-sm" id="loginThemeBtn">${state.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</button>
             </div>
             <p class="kicker">Acceso privado</p>
@@ -379,6 +409,7 @@
                       <button type="button" class="btn btn-primary btn-sm" data-ord-done="${o.id}">Concluir (30d)</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-msg="${o.id}">Notificar</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-cfg="${o.id}">Web</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-ord-guard="${o.id}">Código bloqueo</button>
                       <button type="button" class="btn ${o.site_disabled ? 'btn-primary' : 'btn-danger'} btn-sm" data-ord-toggle="${o.id}">
                         ${o.site_disabled ? 'Reactivar web' : 'Deshabilitar web'}
                       </button>
@@ -386,6 +417,63 @@
                   </td>
                 </tr>`;
             }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function viewPayments() {
+    if (state.v4Missing) {
+      return `<div class="alert alert-warn">Ejecuta <strong>supabase/schema_v4.sql</strong> en tu SQL Editor de Supabase para recibir y verificar comprobantes de Pago Móvil desde el chatbot de Soporte Técnico.</div>`;
+    }
+    if (!state.payments.length) {
+      return `<div class="card"><p class="muted-text">Aún no hay comprobantes de pago enviados desde Soporte Técnico. Cuando un cliente con servicio suspendido reporte su Pago Móvil y suba la captura, aparecerá aquí para que lo verifiques y reactives su web.</p></div>`;
+    }
+    return `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Cliente / Servicio</th>
+              <th>Monto</th>
+              <th>Referencia</th>
+              <th>Comprobante</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.payments.map((p) => `
+              <tr>
+                <td>
+                  <strong class="strong-text">${esc(p.client_name || p.client_email)}</strong>
+                  <div class="muted-text" style="font-size:0.78rem;">${esc(p.client_email)}</div>
+                  <div style="font-size:0.8rem;margin-top:2px;">${esc(p.service_name || 'Servicio')}${p.site_slug ? ' · <code>' + esc(p.site_slug) + '</code>' : ''}</div>
+                  ${p.notes ? `<div class="muted-text" style="font-size:0.75rem;margin-top:3px;">Nota: ${esc(p.notes)}</div>` : ''}
+                </td>
+                <td class="tabular" style="font-size:0.84rem;">
+                  <strong>$${Number(p.amount_usd || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  <div class="muted-text" style="font-size:0.76rem;">Bs. ${Number(p.amount_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                </td>
+                <td class="tabular" style="font-size:0.86rem;">
+                  <strong>${esc(p.payment_ref)}</strong>
+                  <div class="muted-text" style="font-size:0.74rem;">${esc(fmtDate(p.created_at))}</div>
+                </td>
+                <td>
+                  ${p.receipt_url
+                    ? `<img src="${esc(p.receipt_url)}" alt="Comprobante ${esc(p.payment_ref)}" class="receipt-thumb" data-view-receipt="${p.id}" />`
+                    : '<span class="muted-text" style="font-size:0.78rem;">Sin imagen</span>'}
+                </td>
+                <td>
+                  <span class="${statusCls(p.status, false)}">${esc(p.status)}</span>
+                </td>
+                <td>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    ${p.status !== 'Verificado' ? `<button type="button" class="btn btn-primary btn-sm" data-pay-approve="${p.id}">Verificar y activar</button>` : ''}
+                    ${p.status === 'Pendiente' ? `<button type="button" class="btn btn-danger btn-sm" data-pay-reject="${p.id}">Rechazar</button>` : ''}
+                  </div>
+                </td>
+              </tr>`).join('')}
           </tbody>
         </table>
       </div>`;
@@ -482,23 +570,169 @@
       </div>`;
   }
 
+  function getPortImages(p) {
+    if (Array.isArray(p.images) && p.images.length) return p.images.filter(Boolean);
+    if (typeof p.images === 'string' && p.images.trim()) {
+      try {
+        const parsed = JSON.parse(p.images);
+        if (Array.isArray(parsed) && parsed.length) return parsed.filter(Boolean);
+      } catch {}
+    }
+    return p.image_url ? [p.image_url] : [];
+  }
+
   function viewPortfolio() {
     return `
-      <div style="display:flex;justify-content:flex-end;margin-bottom:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+        <p class="muted-text" style="font-size:0.88rem;">
+          Puedes subir <strong>3, 4 o más imágenes</strong> por proyecto en cualquier tamaño (9:19, 5:4, 16:9, etc.) y añadir el link real de la web.
+        </p>
         <button type="button" class="btn btn-primary btn-sm" id="addPortBtn">+ Agregar proyecto</button>
       </div>
-      <div class="grid-3">
-        ${state.portfolio.map((p) => `
-          <article class="card" style="display:flex;flex-direction:column;">
-            ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.title)}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:12px;" />` : ''}
-            <small class="muted-text">${esc(p.category)} · ${esc(p.year)}</small>
-            <h3 style="margin-top:4px;font-size:1.06rem;">${esc(p.title)}</h3>
-            <p class="muted-text" style="font-size:0.84rem;margin-top:6px;flex:1;">${esc(p.summary)}</p>
-            <div style="display:flex;gap:8px;margin-top:14px;">
-              <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-port="${p.id}">Editar</button>
-              <button type="button" class="btn btn-danger btn-sm" data-del-port="${p.id}">Borrar</button>
+      ${state.portfolio.length ? `
+        <div class="grid-3">
+          ${state.portfolio.map((p) => {
+            const imgs = getPortImages(p);
+            const cover = imgs[0] || '';
+            return `
+              <article class="card" style="display:flex;flex-direction:column;">
+                ${cover ? `<div style="width:100%;height:150px;background:#0b1322;border-radius:10px;overflow:hidden;margin-bottom:12px;display:flex;align-items:center;justify-content:center;"><img src="${esc(cover)}" alt="${esc(p.title)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>` : ''}
+                <small class="muted-text">${esc(p.category)} · ${esc(p.year || '2027')} · ${imgs.length} foto(s)</small>
+                <h3 style="margin-top:4px;font-size:1.06rem;">${esc(p.title)}</h3>
+                <p class="muted-text" style="font-size:0.84rem;margin-top:6px;flex:1;">${esc(p.summary)}</p>
+                ${p.project_url ? `<a href="${esc(p.project_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--adm-accent);margin-top:8px;word-break:break-all;">${esc(p.project_url)} ↗</a>` : ''}
+                <div style="display:flex;gap:8px;margin-top:14px;">
+                  <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-port="${p.id}">Editar</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-del-port="${p.id}">Borrar</button>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>` : `<div class="card"><p class="muted-text">Aún no has cargado proyectos reales. Pulsa <strong>+ Agregar proyecto</strong> para publicar tus primeros trabajos en la web.</p></div>`}`;
+  }
+
+  function buildInlineGuardScript(slug, webOrigin) {
+    const sbCfg = window.APPEX_CONFIG || {};
+    const sbUrl = String(sbCfg.supabaseUrl || 'https://xaxxfounpzuppjozvtmd.supabase.co').replace(/\/+$/, '');
+    const sbKey = String(sbCfg.supabaseAnonKey || '').trim();
+    const safeOrigin = String(webOrigin || 'https://TU-WEB-APPEX').replace(/\/+$/, '');
+    return `<script>
+(function(){
+  var SLUG=${JSON.stringify(String(slug || '').trim().toLowerCase())};
+  var SB=${JSON.stringify(sbUrl)};
+  var KEY=${JSON.stringify(sbKey)};
+  var APPEX=${JSON.stringify(safeOrigin)};
+  var ID='appex-lock-overlay';
+  function lock(){
+    if(document.getElementById(ID))return;
+    var el=document.createElement('div');
+    el.id=ID;
+    el.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(7,17,36,.62);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Arial,sans-serif;';
+    el.innerHTML='<div style="width:min(100%,460px);background:#fff;color:#1d1d1f;border-radius:24px;padding:34px 28px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.42);"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b;margin-bottom:10px;">Appex <span style="color:#1d4ed8;">Studio</span></div><div style="width:54px;height:54px;border-radius:16px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;background:#eff6ff;color:#1d4ed8;font-size:26px;font-weight:700;">!</div><h2 style="margin:0 0 12px;font-size:22px;line-height:1.25;color:#0b1a33;">Ups, lo siento. Tu servicio ha sido deshabilitado.</h2><p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#475569;">Para reactivarlo, contáctanos a través de nuestra web iniciando sesión y contactando al soporte técnico desde el menú.</p><a href="'+APPEX+'/#/soporte" target="_top" style="display:inline-flex;align-items:center;justify-content:center;width:100%;padding:13px 20px;border-radius:12px;background:#0071e3;color:#fff;font-size:15px;font-weight:600;text-decoration:none;">Ir a Soporte Técnico y reactivar</a></div>';
+    document.documentElement.style.overflow='hidden';
+    if(document.body)document.body.style.overflow='hidden';
+    (document.body||document.documentElement).appendChild(el);
+  }
+  function unlock(){
+    var el=document.getElementById(ID);
+    if(el)el.remove();
+    document.documentElement.style.overflow='';
+    if(document.body)document.body.style.overflow='';
+  }
+  function check(){
+    if(!SLUG)return;
+    fetch(SB+'/rest/v1/rpc/get_site_status',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':KEY,'Authorization':'Bearer '+KEY},
+      body:JSON.stringify({p_slug:SLUG}),
+      cache:'no-store'
+    }).then(function(r){return r.ok?r.json():null;}).then(function(d){
+      if(!d)return;
+      var ge=Boolean(d.grace_until&&Date.now()>new Date(d.grace_until).getTime());
+      if(d.is_locked||d.site_disabled||ge)lock();else unlock();
+    }).catch(function(){});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',check);else check();
+  setInterval(check,15000);
+  window.addEventListener('focus',check);
+})();
+</script>`;
+  }
+
+  function viewSettings() {
+    const s = state.settings;
+    const sampleOrder = state.orders[0];
+    const sampleSlug = (sampleOrder && (sampleOrder.site_slug || slugify(sampleOrder.company || sampleOrder.client_name))) || 'mi-cliente';
+    const webOrigin = (window.location && window.location.origin && !window.location.origin.startsWith('file')) ? window.location.origin : 'https://TU-WEB-APPEX';
+    const webSnippet = buildInlineGuardScript(sampleSlug, webOrigin);
+
+    return `
+      <div class="grid-2" style="align-items:start;">
+        <form id="settingsForm" class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <h2 style="font-size:1.15rem;margin-bottom:4px;">Tasa USD → Bolívares y Pago Móvil</h2>
+            <p class="muted-text" style="font-size:0.84rem;">Lo que guardes aquí actualiza en vivo todos los precios en Bs. del carrusel, el conversor y el checkout.</p>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="stVes">Tasa USD a Bs. *</label>
+              <input id="stVes" name="usd_to_ves" type="number" step="0.001" min="0.01" class="input tabular" required value="${esc(s.usd_to_ves)}" />
             </div>
-          </article>`).join('')}
+            <div class="field">
+              <label for="stEur">Relación EUR / USD</label>
+              <input id="stEur" name="eur_to_usd" type="number" step="0.001" min="0.1" class="input tabular" value="${esc(s.eur_to_usd)}" />
+            </div>
+            <div class="field">
+              <label for="stDate">Fecha de referencia</label>
+              <input id="stDate" name="rate_date" class="input" value="${esc(s.rate_date || '01/01/2027')}" />
+            </div>
+            <div class="field">
+              <label for="stBankCode">Código Banco</label>
+              <input id="stBankCode" name="pm_bank_code" class="input tabular" value="${esc(s.pm_bank_code || '0102')}" />
+            </div>
+            <div class="field">
+              <label for="stBankName">Banco</label>
+              <input id="stBankName" name="pm_bank_name" class="input" value="${esc(s.pm_bank_name || 'Banco de Venezuela')}" />
+            </div>
+            <div class="field">
+              <label for="stPhone">Teléfono Pago Móvil</label>
+              <input id="stPhone" name="pm_phone" class="input tabular" value="${esc(s.pm_phone || '04120230496')}" />
+            </div>
+            <div class="field full">
+              <label for="stIdNum">Cédula / Doc. (sin puntos)</label>
+              <input id="stIdNum" name="pm_id_number" class="input tabular" value="${esc(s.pm_id_number || '31647096')}" />
+            </div>
+            <div class="field full">
+              <label for="stNote">Nota debajo del conversor</label>
+              <textarea id="stNote" name="rate_note" class="textarea" rows="3">${esc(s.rate_note || '')}</textarea>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Guardar tasa y Pago Móvil en vivo</button>
+        </form>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <h2 style="font-size:1.15rem;margin-bottom:4px;">Sistema de bloqueo autónomo (Web & Android)</h2>
+            <p class="muted-text" style="font-size:0.84rem;">
+              Este código es <strong>100% autónomo</strong> (no depende de ningún archivo externo). Pégalo antes de <code>&lt;/body&gt;</code> en cualquier web del cliente y se bloqueará en máximo 15 segundos cuando venza el período de gracia o pulses <strong>Deshabilitar web</strong>.
+            </p>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong class="strong-text" style="font-size:0.84rem;">Código todo-en-uno (slug ejemplo: ${esc(sampleSlug)}):</strong>
+              <button type="button" class="copy-mini" id="copyInlineSettingsGuard">Copiar</button>
+            </div>
+            <pre class="code-snippet" style="max-height:220px;">${esc(webSnippet)}</pre>
+          </div>
+          <p class="muted-text" style="font-size:0.82rem;">
+            Para obtener el código personalizado exacto de cada cliente (Web y Android Kotlin) y comprobar su estado real en Supabase, ve a <strong>Solicitudes → Código bloqueo</strong>.
+          </p>
+          <div style="border-top:1px solid var(--adm-border);padding-top:12px;">
+            <strong class="strong-text" style="font-size:0.84rem;">¿Dónde colocar tu logo?</strong>
+            <p class="muted-text" style="font-size:0.82rem;margin-top:4px;">
+              Guarda tu imagen en la carpeta <code>assets/images/logo.png</code> y la web de <strong>Appex Studio</strong> la mostrará automáticamente en cabecera, menú y pie de página.
+            </p>
+          </div>
+        </div>
       </div>`;
   }
 
@@ -506,33 +740,43 @@
     applyTheme();
     if (!state.user) { renderLogin(); return; }
 
+    const pendingPayments = state.payments.filter((p) => p.status === 'Pendiente').length;
     const titles = {
       resumen: 'Resumen en tiempo real',
       orders: 'Solicitudes y Ciclo 30+5',
+      payments: 'Pagos y Comprobantes',
       accounts: 'Clientes registrados',
       plans: 'Carrusel y Planes',
       leads: 'Leads y Contactos',
-      portfolio: 'Portafolio y Fotos',
+      portfolio: 'Portafolio real (Multi-imagen)',
+      settings: 'Tasa Bs., Pago Móvil y Bloqueo',
     };
 
     let body = '';
     if (state.tab === 'orders') body = viewOrders();
+    else if (state.tab === 'payments') body = viewPayments();
     else if (state.tab === 'accounts') body = viewAccounts();
     else if (state.tab === 'plans') body = viewPlans();
     else if (state.tab === 'leads') body = viewLeads();
     else if (state.tab === 'portfolio') body = viewPortfolio();
+    else if (state.tab === 'settings') body = viewSettings();
     else body = viewResumen();
 
     root.innerHTML = `
       <div class="admin-shell">
         <aside class="admin-side">
-          <div class="brand"><span>Appex Admin</span></div>
+          <div class="brand">
+            <img class="brand-logo-img" src="assets/images/logo.png" alt="" onerror="this.style.display='none';" />
+            <span>Appex <span class="brand-studio">Studio</span></span>
+          </div>
           <button type="button" class="admin-nav-btn ${state.tab === 'resumen' ? 'active' : ''}" data-tab="resumen">Resumen y visitas</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'orders' ? 'active' : ''}" data-tab="orders">Solicitudes (${state.orders.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'payments' ? 'active' : ''}" data-tab="payments">Pagos${pendingPayments > 0 ? ' (' + pendingPayments + ' pend.)' : ' (' + state.payments.length + ')'}</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'accounts' ? 'active' : ''}" data-tab="accounts">Clientes (${state.accounts.length})</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'plans' ? 'active' : ''}" data-tab="plans">Carrusel y Planes</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'portfolio' ? 'active' : ''}" data-tab="portfolio">Portafolio (${state.portfolio.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">Tasa Bs. y Bloqueo</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'leads' ? 'active' : ''}" data-tab="leads">Leads (${state.leads.length})</button>
-          <button type="button" class="admin-nav-btn ${state.tab === 'portfolio' ? 'active' : ''}" data-tab="portfolio">Portafolio</button>
           <div style="margin-top:auto;padding-top:18px;display:flex;flex-direction:column;gap:8px;">
             <a class="admin-nav-btn" href="index.html">← Ver sitio web</a>
             <button type="button" class="admin-nav-btn" id="adminLogoutBtn">Cerrar sesión</button>
@@ -543,7 +787,7 @@
           <div class="admin-top">
             <div>
               <h1>${esc(titles[state.tab])}</h1>
-              <p class="muted-text" style="font-size:0.86rem;">Conectado como ${esc(state.user.email || '')}</p>
+              <p class="muted-text" style="font-size:0.86rem;">Conectado como ${esc(state.user.email || '')} · Tasa: Bs. ${Number(state.settings.usd_to_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
               <button type="button" class="btn btn-outline btn-sm" id="toggleThemeBtn">
@@ -554,6 +798,8 @@
           </div>
 
           ${state.v2Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v2.sql</strong> en tu SQL Editor de Supabase para habilitar clientes registrados, notificaciones, ciclo de 30+5 días, bloqueo web y visitas reales del mes.</div>` : ''}
+          ${state.v3Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v3.sql</strong> en tu SQL Editor de Supabase para guardar la tasa USD→Bs, Pago Móvil, portafolio multi-imagen con link real y bloqueo automático Web/Android.</div>` : ''}
+          ${state.v4Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v4.sql</strong> en tu SQL Editor de Supabase para recibir comprobantes de pago en la sección <strong>Pagos</strong> desde el chatbot de Soporte Técnico.</div>` : ''}
           ${state.error ? `<div class="alert alert-error" style="margin-bottom:16px;">${esc(state.error)}</div>` : ''}
           ${state.notice ? `<div class="alert alert-ok" style="margin-bottom:16px;">${esc(state.notice)}</div>` : ''}
 
@@ -697,44 +943,202 @@
     document.getElementById('siteCfgForm').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const { error } = await sb.from('client_orders').update({
+      const { data, error } = await sb.from('client_orders').update({
         site_slug: slugify(String(fd.get('site_slug') || '')),
         site_url: String(fd.get('site_url') || '').trim(),
-      }).eq('id', order.id);
-      if (error) { state.error = error.message; render(); return; }
+      }).eq('id', order.id).select('id');
+      if (error || !data || !data.length) {
+        closeModal();
+        state.error = error
+          ? error.message
+          : 'No se pudo guardar el slug (verifica que tu correo esté registrado en public.admin_users).';
+        render();
+        return;
+      }
       closeModal();
       await loadAll();
       toast('Configuración web guardada.');
     };
   }
 
-  function openPortModal(item = null) {
+  function copyAdminText(text, btn) {
+    const done = () => {
+      if (!btn) return;
+      const prev = btn.textContent;
+      btn.textContent = 'Copiado';
+      setTimeout(() => { btn.textContent = prev; }, 1400);
+    };
+    if (window.navigator && window.navigator.clipboard && window.navigator.clipboard.writeText) {
+      window.navigator.clipboard.writeText(String(text)).then(done).catch(done);
+    } else done();
+  }
+
+  async function openGuardModal(order) {
+    const slug = (order.site_slug || slugify(order.company || order.client_name)).toLowerCase();
+    const webOrigin = (window.location && window.location.origin && !window.location.origin.startsWith('file')) ? window.location.origin : 'https://TU-WEB-APPEX';
+    const sbCfg = window.APPEX_CONFIG || {};
+    const htmlCode = buildInlineGuardScript(slug, webOrigin);
+    const androidKotlin = `// AppexGuard.kt — Verificar estado al abrir la App Android
+suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Dispatchers.IO) {
+  val url = URL("${sbCfg.supabaseUrl || 'https://xaxxfounpzuppjozvtmd.supabase.co'}/rest/v1/rpc/get_site_status")
+  val conn = (url.openConnection() as HttpURLConnection).apply {
+    requestMethod = "POST"
+    setRequestProperty("Content-Type", "application/json")
+    setRequestProperty("apikey", "${sbCfg.supabaseAnonKey || ''}")
+    setRequestProperty("Authorization", "Bearer ${sbCfg.supabaseAnonKey || ''}")
+    doOutput = true
+  }
+  conn.outputStream.use { it.write("{\\"p_slug\\":\\"$slug\\"}".toByteArray()) }
+  val json = conn.inputStream.bufferedReader().readText()
+  JSONObject(json).optBoolean("is_locked", false)
+}
+// Si devuelve true -> muestra un AlertDialog no cancelable con fondo desenfocado (RenderEffect/Blur):
+// "Ups, lo siento. Tu servicio ha sido deshabilitado. Para reactivarlo, contáctanos
+//  a través de nuestra web iniciando sesión y contactando al soporte técnico desde el menú."`;
+
+    let liveBadge = '<div class="alert alert-info" id="guardLiveStatus">Consultando estado real en Supabase...</div>';
+
     openModal({
-      title: item ? 'Editar proyecto' : 'Nuevo proyecto',
-      size: 'sm',
+      title: 'Código de bloqueo · Web y Android',
+      desc: order.client_name + ' · slug: ' + slug,
+      size: 'lg',
       bodyHtml: `
-        <form id="portForm" style="display:flex;flex-direction:column;gap:12px;">
-          <div class="field"><label>Título *</label><input name="title" class="input" required value="${esc(item ? item.title : '')}" /></div>
-          <div class="field"><label>Categoría</label><input name="category" class="input" value="${esc(item ? item.category : 'Sistemas Digitales')}" /></div>
-          <div class="field"><label>Resumen *</label><textarea name="summary" class="textarea" required>${esc(item ? item.summary : '')}</textarea></div>
-          <div class="field"><label>URL imagen (o sube archivo abajo)</label><input name="image_url" id="portImgUrl" class="input" value="${esc(item ? item.image_url : '')}" /></div>
-          <div class="field"><label>Subir imagen a Supabase Storage</label><input type="file" id="portFile" accept="image/*" /></div>
-          <button type="submit" class="btn btn-primary btn-full">Guardar proyecto</button>
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          ${liveBadge}
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:0.88rem;">1. Cualquier web (todo-en-uno · pegar antes de &lt;/body&gt;)</strong>
+              <button type="button" class="copy-mini" id="copyHtmlGuard">Copiar</button>
+            </div>
+            <pre class="code-snippet" style="max-height:210px;">${esc(htmlCode)}</pre>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:0.88rem;">2. App Android nativa (Kotlin / Android Studio)</strong>
+              <button type="button" class="copy-mini" id="copyKtGuard">Copiar</button>
+            </div>
+            <pre class="code-snippet" style="max-height:190px;">${esc(androidKotlin)}</pre>
+          </div>
+          <div class="alert alert-info" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span>Probar en vivo: <code>index.html?site_slug=${esc(slug)}</code></span>
+            <a class="btn btn-primary btn-sm" href="index.html?site_slug=${esc(slug)}" target="_blank" rel="noopener noreferrer">Probar bloqueo ↗</a>
+          </div>
+        </div>`,
+      footHtml: `<button type="button" class="btn btn-primary btn-sm" id="guardCloseBtn">Cerrar</button>`,
+    });
+    document.getElementById('copyHtmlGuard').onclick = (e) => copyAdminText(htmlCode, e.target);
+    document.getElementById('copyKtGuard').onclick = (e) => copyAdminText(androidKotlin, e.target);
+    document.getElementById('guardCloseBtn').onclick = closeModal;
+
+    try {
+      const { data, error } = await sb.rpc('get_site_status', { p_slug: slug });
+      const box = document.getElementById('guardLiveStatus');
+      if (!box) return;
+      if (error || !data) {
+        box.className = 'alert alert-error';
+        box.textContent = 'Error consultando Supabase: ' + (error ? error.message : 'sin respuesta');
+      } else if (!data.found) {
+        box.className = 'alert alert-warn';
+        box.innerHTML = 'Este pedido aún no tiene guardado el slug <code>' + esc(slug) + '</code> en Supabase. Pulsa <strong>Web → Guardar configuración</strong> o <strong>Deshabilitar web</strong> para guardarlo automáticamente.';
+      } else if (data.is_locked || data.site_disabled) {
+        box.className = 'alert alert-error';
+        box.innerHTML = 'Estado real en Supabase: <strong>BLOQUEO ACTIVO (is_locked: true)</strong>. Cualquier web/app con este código mostrará la pantalla desenfocada.';
+      } else {
+        box.className = 'alert alert-ok';
+        box.innerHTML = 'Estado real en Supabase: <strong>WEB ACTIVA (is_locked: false)</strong>. Pulsa <strong>Deshabilitar web</strong> para bloquearla al instante.';
+      }
+    } catch {}
+  }
+
+  function openPortModal(item = null) {
+    let imgs = item ? getPortImages(item).slice() : [];
+    const renderImgList = () => {
+      const box = document.getElementById('portImgPreview');
+      if (!box) return;
+      if (!imgs.length) {
+        box.innerHTML = `<p class="muted-text" style="font-size:0.8rem;">Aún no has agregado imágenes a este proyecto.</p>`;
+        return;
+      }
+      box.innerHTML = `<div class="admin-img-grid">${imgs.map((u, i) => `
+        <div class="admin-img-tile">
+          <img src="${esc(u)}" alt="" />
+          <button type="button" class="admin-img-del" data-rm-img="${i}" aria-label="Quitar imagen">✕</button>
+        </div>`).join('')}</div>`;
+      box.querySelectorAll('[data-rm-img]').forEach((b) => {
+        b.onclick = () => {
+          imgs.splice(Number(b.getAttribute('data-rm-img')), 1);
+          renderImgList();
+        };
+      });
+    };
+
+    openModal({
+      title: item ? 'Editar proyecto del portafolio' : 'Nuevo proyecto del portafolio',
+      desc: 'Sube 3, 4 o más imágenes de cualquier tamaño (9:19, 5:4, 16:9, etc.) y añade el enlace web real.',
+      size: 'lg',
+      bodyHtml: `
+        <form id="portForm" class="form-grid">
+          <div class="field"><label>Título *</label><input name="title" class="input" required value="${esc(item ? item.title : '')}" placeholder="Ej. Sistema de Ventas Zulia" /></div>
+          <div class="field"><label>Categoría</label><input name="category" class="input" value="${esc(item ? item.category : 'Sistemas Digitales')}" placeholder="Web Pro / Sistemas Digitales / App" /></div>
+          <div class="field"><label>Link de la web real (opcional)</label><input name="project_url" type="url" class="input" value="${esc(item ? item.project_url || '' : '')}" placeholder="https://web-del-cliente.com" /></div>
+          <div class="field"><label>Etiqueta / Logro corto</label><input name="metric" class="input" value="${esc(item ? item.metric || '' : '')}" placeholder="Ej. Entrega 3 días · SEO" /></div>
+          <div class="field"><label>Año</label><input name="year" class="input tabular" value="${esc(item ? item.year || '2027' : '2027')}" /></div>
+          <div class="field full"><label>Resumen del proyecto *</label><textarea name="summary" class="textarea" rows="3" required>${esc(item ? item.summary : '')}</textarea></div>
+          <div class="field full"><label>Características clave (una por línea)</label><textarea name="specs" class="textarea" rows="3" placeholder="Diseño adaptable&#10;Panel de administración&#10;Integración con WhatsApp">${esc(item ? (Array.isArray(item.specs) ? item.specs.join('\n') : item.specs || '') : '')}</textarea></div>
+          <div class="field full">
+            <label>Subir varias imágenes (cualquier proporción: 9:19, 5:4, 16:9...)</label>
+            <input type="file" id="portFiles" accept="image/*" multiple />
+            <div id="portUploadStatus" class="muted-text" style="font-size:0.78rem;margin-top:4px;"></div>
+          </div>
+          <div class="field full">
+            <label>O agregar URL de imagen manualmente</label>
+            <div style="display:flex;gap:8px;">
+              <input id="portAddUrlInp" type="url" class="input" placeholder="https://.../imagen.jpg" />
+              <button type="button" class="btn btn-outline btn-sm" id="portAddUrlBtn">Añadir</button>
+            </div>
+          </div>
+          <div class="field full">
+            <label>Galería del proyecto (${imgs.length} / sin recorte forzado)</label>
+            <div id="portImgPreview"></div>
+          </div>
+          <div class="full" style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="portCancelBtn">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar proyecto</button>
+          </div>
         </form>`,
     });
-    const fileInp = document.getElementById('portFile');
-    fileInp.onchange = async () => {
-      const f = fileInp.files && fileInp.files[0];
-      if (!f) return;
-      try {
-        const url = await uploadToStorage(f);
-        document.getElementById('portImgUrl').value = url;
-        toast('Imagen subida correctamente.');
-      } catch (err) {
-        state.error = err.message;
-        render();
-      }
+
+    renderImgList();
+    document.getElementById('portCancelBtn').onclick = closeModal;
+
+    document.getElementById('portAddUrlBtn').onclick = () => {
+      const inp = document.getElementById('portAddUrlInp');
+      const val = (inp.value || '').trim();
+      if (!val) return;
+      imgs.push(val);
+      inp.value = '';
+      renderImgList();
     };
+
+    const fileInp = document.getElementById('portFiles');
+    fileInp.onchange = async () => {
+      const files = Array.from(fileInp.files || []);
+      if (!files.length) return;
+      const st = document.getElementById('portUploadStatus');
+      st.textContent = 'Subiendo ' + files.length + ' imagen(es)...';
+      try {
+        for (const f of files) {
+          const url = await uploadToStorage(f);
+          imgs.push(url);
+        }
+        st.textContent = files.length + ' imagen(es) agregadas correctamente.';
+        renderImgList();
+      } catch (err) {
+        st.textContent = err.message;
+      }
+      fileInp.value = '';
+    };
+
     document.getElementById('portForm').onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -742,8 +1146,12 @@
         title: String(fd.get('title') || '').trim(),
         category: String(fd.get('category') || 'Sistemas Digitales').trim(),
         summary: String(fd.get('summary') || '').trim(),
-        image_url: String(fd.get('image_url') || '').trim(),
-        year: '2026',
+        project_url: String(fd.get('project_url') || '').trim(),
+        metric: String(fd.get('metric') || '').trim(),
+        specs: String(fd.get('specs') || '').trim(),
+        year: String(fd.get('year') || '2027').trim(),
+        image_url: imgs[0] || '',
+        images: imgs,
       };
       const res = item
         ? await sb.from('portfolio_items').update(payload).eq('id', item.id)
@@ -751,7 +1159,7 @@
       if (res.error) { state.error = res.error.message; render(); return; }
       closeModal();
       await loadAll();
-      toast('Portafolio actualizado.');
+      toast('Proyecto guardado con ' + imgs.length + ' imagen(es).');
     };
   }
 
@@ -780,17 +1188,27 @@
       };
     });
 
-    // Order lifecycle controls
+    // Order lifecycle controls (with real error checking & live RPC verification)
     document.querySelectorAll('[data-ord-dev]').forEach((b) => {
       b.onclick = async () => {
         const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-dev')));
         if (!o) return;
-        await sb.from('client_orders').update({ status: 'En proceso de desarrollo' }).eq('id', o.id);
-        await sendNotification({
-          user_id: o.user_id, client_email: o.client_email, order_id: o.id,
-          title: 'Tu proyecto está en desarrollo',
-          message: 'El equipo de Appex ya inició el desarrollo de "' + o.service_name + '". Te avisaremos cuando esté concluido.',
-        });
+        const { data, error } = await sb.from('client_orders').update({
+          status: 'En proceso de desarrollo',
+          updated_at: new Date().toISOString(),
+        }).eq('id', o.id).select('id');
+        if (error || !data || !data.length) {
+          state.error = error ? error.message : 'No se pudo actualizar (verifica que tu correo esté en public.admin_users).';
+          render();
+          return;
+        }
+        try {
+          await sendNotification({
+            user_id: o.user_id, client_email: o.client_email, order_id: o.id,
+            title: 'Tu proyecto está en desarrollo',
+            message: 'El equipo de Appex Studio ya inició el desarrollo de "' + o.service_name + '". Te avisaremos cuando esté concluido.',
+          });
+        } catch {}
         await loadAll();
         toast('Marcado en desarrollo y cliente notificado.');
       };
@@ -800,22 +1218,32 @@
       b.onclick = async () => {
         const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-done')));
         if (!o) return;
+        const slug = (o.site_slug || slugify(o.company || o.client_name)).toLowerCase();
         const completed = new Date();
         const due = new Date(completed.getTime() + 30 * 86400000);
         const grace = new Date(due.getTime() + 5 * 86400000);
-        await sb.from('client_orders').update({
+        const { data, error } = await sb.from('client_orders').update({
           status: 'Concluido',
+          site_slug: slug,
           completed_at: completed.toISOString(),
           due_at: due.toISOString(),
           grace_until: grace.toISOString(),
           site_disabled: false,
-        }).eq('id', o.id);
-        await sendNotification({
-          user_id: o.user_id, client_email: o.client_email, order_id: o.id,
-          title: 'Proyecto concluido · Inicia conteo de 30 días',
-          message: 'Tu servicio "' + o.service_name + '" fue entregado el ' + fmtDate(completed) + '. Tu próximo corte es el ' + fmtDate(due) + ' (+5 días de gracia hasta ' + fmtDate(grace) + ').',
-          kind: 'success',
-        });
+          updated_at: new Date().toISOString(),
+        }).eq('id', o.id).select('id');
+        if (error || !data || !data.length) {
+          state.error = error ? error.message : 'No se pudo concluir (verifica que tu correo esté en public.admin_users).';
+          render();
+          return;
+        }
+        try {
+          await sendNotification({
+            user_id: o.user_id, client_email: o.client_email, order_id: o.id,
+            title: 'Proyecto concluido · Inicia conteo de 30 días',
+            message: 'Tu servicio "' + o.service_name + '" fue entregado el ' + fmtDate(completed) + '. Tu próximo corte es el ' + fmtDate(due) + ' (+5 días de gracia hasta ' + fmtDate(grace) + ').',
+            kind: 'success',
+          });
+        } catch {}
         await loadAll();
         toast('Proyecto concluido: inició el conteo real de 30 días + 5 de gracia.');
       };
@@ -835,25 +1263,89 @@
       };
     });
 
+    document.querySelectorAll('[data-ord-guard]').forEach((b) => {
+      b.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-guard')));
+        if (o) void openGuardModal(o);
+      };
+    });
+
+    const copySettingsBtn = document.getElementById('copyInlineSettingsGuard');
+    if (copySettingsBtn) {
+      copySettingsBtn.onclick = () => {
+        const sampleOrder = state.orders[0];
+        const sampleSlug = (sampleOrder && (sampleOrder.site_slug || slugify(sampleOrder.company || sampleOrder.client_name))) || 'mi-cliente';
+        const webOrigin = (window.location && window.location.origin && !window.location.origin.startsWith('file')) ? window.location.origin : 'https://TU-WEB-APPEX';
+        copyAdminText(buildInlineGuardScript(sampleSlug, webOrigin), copySettingsBtn);
+      };
+    }
+
+    const settingsForm = document.getElementById('settingsForm');
+    if (settingsForm) {
+      settingsForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(settingsForm);
+        const payload = {
+          id: 1,
+          usd_to_ves: Math.max(0.01, Number(fd.get('usd_to_ves')) || state.settings.usd_to_ves),
+          eur_to_usd: Math.max(0.1, Number(fd.get('eur_to_usd')) || 1.08),
+          rate_date: String(fd.get('rate_date') || '').trim() || '01/01/2027',
+          rate_note: String(fd.get('rate_note') || '').trim(),
+          pm_bank_code: String(fd.get('pm_bank_code') || '0102').trim(),
+          pm_bank_name: String(fd.get('pm_bank_name') || 'Banco de Venezuela').trim(),
+          pm_phone: String(fd.get('pm_phone') || '04120230496').trim(),
+          pm_id_number: String(fd.get('pm_id_number') || '31647096').trim(),
+          updated_at: new Date().toISOString(),
+        };
+        const { error } = await sb.from('app_settings').upsert([payload], { onConflict: 'id' });
+        if (error) { state.error = error.message; render(); return; }
+        state.settings = payload;
+        toast('Tasa USD→Bs y datos de Pago Móvil actualizados en vivo.');
+      };
+    }
+
     document.querySelectorAll('[data-ord-toggle]').forEach((b) => {
       b.onclick = async () => {
         const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-toggle')));
         if (!o) return;
         const disableNow = !o.site_disabled;
-        await sb.from('client_orders').update({
+        const slug = (o.site_slug || slugify(o.company || o.client_name)).toLowerCase();
+        const { data, error } = await sb.from('client_orders').update({
+          site_slug: slug,
           site_disabled: disableNow,
           status: disableNow ? 'Suspendida' : 'Concluido',
-        }).eq('id', o.id);
-        await sendNotification({
-          user_id: o.user_id, client_email: o.client_email, order_id: o.id,
-          title: disableNow ? 'Web deshabilitada por pago pendiente' : 'Web reactivada',
-          message: disableNow
-            ? 'Tu web "' + o.service_name + '" fue pausada temporalmente hasta confirmar el pago correspondiente.'
-            : 'Confirmamos tu estado al día: tu web "' + o.service_name + '" ya está activa nuevamente.',
-          kind: disableNow ? 'warn' : 'success',
-        });
+          updated_at: new Date().toISOString(),
+        }).eq('id', o.id).select('id,site_slug,site_disabled');
+        if (error || !data || !data.length) {
+          state.error = error
+            ? 'Error guardando bloqueo en Supabase: ' + error.message
+            : 'Supabase rechazó el cambio (0 filas). Verifica que tu correo esté registrado en public.admin_users.';
+          render();
+          return;
+        }
+        try {
+          await sendNotification({
+            user_id: o.user_id, client_email: o.client_email, order_id: o.id,
+            title: disableNow ? 'Web deshabilitada por pago pendiente' : 'Web reactivada',
+            message: disableNow
+              ? 'Ups, lo siento. Tu servicio "' + o.service_name + '" ha sido deshabilitado. Para reactivarlo, inicia sesión en nuestra web y contacta al soporte técnico desde el menú.'
+              : 'Confirmamos tu estado al día: tu web "' + o.service_name + '" ya está activa nuevamente.',
+            kind: disableNow ? 'warn' : 'success',
+          });
+        } catch {}
+        const verify = await sb.rpc('get_site_status', { p_slug: slug });
+        const confirmed = verify && verify.data && (verify.data.is_locked || verify.data.site_disabled);
         await loadAll();
-        toast(disableNow ? 'Web del cliente deshabilitada y aviso enviado.' : 'Web del cliente reactivada.');
+        if (disableNow && !confirmed) {
+          state.error = 'Se guardó, pero get_site_status aún no devolvió is_locked: true para "' + slug + '". Revisa el slug en el botón Web.';
+          render();
+        } else {
+          toast(
+            disableNow
+              ? 'BLOQUEO CONFIRMADO para "' + slug + '". Pruébalo en index.html?site_slug=' + slug
+              : 'Web "' + slug + '" reactivada correctamente.',
+          );
+        }
       };
     });
 
@@ -891,6 +1383,96 @@
     document.querySelectorAll('[data-edit-port]').forEach((b) => {
       b.onclick = () => openPortModal(state.portfolio.find((p) => p.id === Number(b.getAttribute('data-edit-port'))));
     });
+    // Payment verification handlers (Pagos tab)
+    document.querySelectorAll('[data-view-receipt]').forEach((img) => {
+      img.onclick = () => {
+        const p = state.payments.find((x) => x.id === Number(img.getAttribute('data-view-receipt')));
+        if (!p || !p.receipt_url) return;
+        openModal({
+          title: 'Comprobante · Ref. ' + p.payment_ref,
+          desc: (p.client_name || p.client_email) + ' · ' + (p.service_name || '') + ' · $' + Number(p.amount_usd || 0).toFixed(2) + ' USD (Bs. ' + Number(p.amount_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ')',
+          size: 'lg',
+          bodyHtml: `<img src="${esc(p.receipt_url)}" alt="Comprobante" class="receipt-preview-lg" />`,
+          footHtml: `<button type="button" class="btn btn-primary btn-sm" id="rcCloseBtn">Cerrar</button>`,
+        });
+        document.getElementById('rcCloseBtn').onclick = closeModal;
+      };
+    });
+
+    document.querySelectorAll('[data-pay-approve]').forEach((b) => {
+      b.onclick = async () => {
+        const p = state.payments.find((x) => x.id === Number(b.getAttribute('data-pay-approve')));
+        if (!p) return;
+        const now = new Date();
+        const due = new Date(now.getTime() + 30 * 86400000);
+        const grace = new Date(due.getTime() + 5 * 86400000);
+
+        const { data: pUpd, error: pErr } = await sb.from('payment_reports').update({
+          status: 'Verificado',
+          reviewed_at: now.toISOString(),
+        }).eq('id', p.id).select('id');
+        if (pErr || !pUpd || !pUpd.length) {
+          state.error = pErr ? pErr.message : 'No se pudo verificar el pago (revisa public.admin_users).';
+          render();
+          return;
+        }
+
+        if (p.order_id) {
+          await sb.from('client_orders').update({
+            site_disabled: false,
+            status: 'Concluido',
+            completed_at: now.toISOString(),
+            due_at: due.toISOString(),
+            grace_until: grace.toISOString(),
+            payment_ref: p.payment_ref,
+            updated_at: now.toISOString(),
+          }).eq('id', p.order_id);
+        }
+
+        try {
+          await sendNotification({
+            user_id: p.user_id,
+            client_email: p.client_email,
+            order_id: p.order_id || null,
+            title: 'Pago verificado · Servicio reactivado',
+            message: 'Verificamos tu Pago Móvil (Ref. ' + p.payment_ref + '). Tu servicio "' + (p.service_name || '') + '" ya fue reactivado con un nuevo ciclo de 30 días hasta el ' + fmtDate(due) + '.',
+            kind: 'success',
+          });
+        } catch {}
+
+        await loadAll();
+        toast('Pago verificado y servicio reactivado (+30 días y 5 de gracia).');
+      };
+    });
+
+    document.querySelectorAll('[data-pay-reject]').forEach((b) => {
+      b.onclick = async () => {
+        const p = state.payments.find((x) => x.id === Number(b.getAttribute('data-pay-reject')));
+        if (!p) return;
+        const { data: pUpd, error: pErr } = await sb.from('payment_reports').update({
+          status: 'Rechazado',
+          reviewed_at: new Date().toISOString(),
+        }).eq('id', p.id).select('id');
+        if (pErr || !pUpd || !pUpd.length) {
+          state.error = pErr ? pErr.message : 'No se pudo rechazar el pago.';
+          render();
+          return;
+        }
+        try {
+          await sendNotification({
+            user_id: p.user_id,
+            client_email: p.client_email,
+            order_id: p.order_id || null,
+            title: 'Pago no verificado',
+            message: 'No pudimos confirmar tu referencia ' + p.payment_ref + '. Por favor revisa el comprobante y vuelve a enviarlo desde Soporte Técnico o escríbenos por WhatsApp.',
+            kind: 'warn',
+          });
+        } catch {}
+        await loadAll();
+        toast('Pago marcado como rechazado y cliente notificado.');
+      };
+    });
+
     document.querySelectorAll('[data-del-port]').forEach((b) => {
       b.onclick = async () => {
         await sb.from('portfolio_items').delete().eq('id', Number(b.getAttribute('data-del-port')));

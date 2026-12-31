@@ -1,34 +1,35 @@
-// Datos oficiales de Appex — Agencia de desarrollo de software, sistemas digitales y plataformas web.
+// Datos oficiales de Appex Studio — Agencia de desarrollo web y sistemas digitales.
 window.APPEX_DATA = {
   contact: {
-    brand: 'Appex',
-    legalName: 'Appex · Desarrollo de Software y Sistemas Digitales',
-    taxDoc: 'V-31.550.230',
-    taxDocRaw: '31550230',
+    brand: 'Appex Studio',
+    legalName: 'Appex Studio · Desarrollo Web y Sistemas Digitales',
+    taxDoc: 'V-31.647.096',
+    taxDocRaw: '31647096',
     email: 'appexdeveloperstudio@gmail.com',
-    whatsappNumber: '584245961533',
-    whatsappDisplay: '+58 424-596-1533',
+    whatsappNumber: '584120230496',
+    whatsappDisplay: '+58 412-023-0496',
     schedule: 'Lunes a Sábado · Respuesta en menos de 24 h hábiles',
-    location: 'Venezuela · Atención remota y global',
+    location: 'Los Puertos de Altagracia, Estado Zulia, Venezuela',
     gracePeriodDays: 5,
-    termsDate: '12/10/2026',
+    termsDate: '01/01/2027',
+    launchYear: '2027',
   },
 
   pagoMovil: {
     bankCode: '0102',
     bankName: 'Banco de Venezuela',
-    phone: '04245961533',
-    phoneDisplay: '0424-596-1533',
-    idNumber: '31550230',
-    idDisplay: 'V-31.550.230',
+    phone: '04120230496',
+    phoneDisplay: '0412-023-0496',
+    idNumber: '31647096',
+    idDisplay: 'V-31.647.096',
   },
 
-  // Tasa referencial extraída de las capturas ($5,00 USD ≈ Bs. 4.744,83 VES)
+  // Tasa editable en tiempo real desde admin.html (tabla app_settings en Supabase)
   exchangeRates: {
     usdToVes: 948.966,
     eurToUsd: 1.08,
-    referenceDate: '30/12/2026',
-    note: 'Tasa guía referencial ($5,00 USD ≈ Bs. 4.744,83 VES). Confirma la tasa oficial del día antes de emitir tu Pago Móvil.',
+    referenceDate: '01/01/2027',
+    note: 'Tasa guía configurable desde el Panel Administrativo. Confirma el monto en Bs. antes de emitir tu Pago Móvil.',
   },
 
   images: {
@@ -133,7 +134,7 @@ window.APPEX_DATA = {
       project_price: 5,
       billing_label: 'Mensual · Renovación cada 30 días',
       trial_label: 'Primer mes gratis ($0,00 USD)',
-      slots_label: '15/15 cupos · Ref. 30/12/2026',
+      slots_label: '15/15 cupos · Lanzamiento 2027',
       subadmins: 3,
       storage_quota: '5 GB',
       featured: false,
@@ -268,73 +269,28 @@ window.APPEX_DATA = {
     },
   ],
 
-  // Portafolio de software, sistemas digitales y plataformas web
-  portfolio: [
-    {
-      id: 'portal-corporativo',
-      title: 'Plataforma de Gestión Comercial',
-      client: 'Operación B2B',
-      category: 'Software a Medida',
-      year: '2026',
-      metric: 'CRM + Cobros',
-      image_url: 'assets/images/nexus-systems.jpg',
-      summary: 'Entorno administrativo unificado con cartera de clientes, agenda, seguimiento de pagos y guías técnicas internas.',
-      specs: ['Roles por sub-administrador', 'Control de saldos y reportes', 'Integración directa a WhatsApp'],
-    },
-    {
-      id: 'arquitectura-cloud',
-      title: 'Infraestructura Web y Autenticación',
-      client: 'Plataforma SaaS',
-      category: 'Sistemas Digitales',
-      year: '2026',
-      metric: 'RLS Seguro',
-      image_url: 'assets/images/cloud-infra.jpg',
-      summary: 'Base de datos PostgreSQL en tiempo real, paneles privados por cliente y políticas de acceso aisladas.',
-      specs: ['Autenticación segura por correo', 'Panel de consumo de recursos', 'Despliegue rápido sin fricción'],
-    },
-    {
-      id: 'catalogo-expres',
-      title: 'Tienda Exprés con Checkout Ágil',
-      client: 'Comercio Digital',
-      category: 'Tienda Exprés',
-      year: '2026',
-      metric: '< 3 días hábiles',
-      image_url: 'assets/images/stacey-cakes.jpg',
-      summary: 'Escaparate web ligero con carrito en tiempo real, control de inventario, conversor de referencia y verificación de comprobante.',
-      specs: ['Diseño limpio en móvil', 'Cierre por WhatsApp o Pago Móvil', 'Gestión simple de stock'],
-    },
-    {
-      id: 'web-conversion',
-      title: 'Web Pro de Alta Conversión',
-      client: 'Firma de Servicios',
-      category: 'Web Pro',
-      year: '2026',
-      metric: 'SEO Técnico',
-      image_url: 'assets/images/vision-bg.jpg',
-      summary: 'Landing page estratégica con historia de marca, blog optimizado para Google y captura directa de prospectos.',
-      specs: ['Carga instantánea en móvil', 'Jerarquía editorial clara', 'Formularios integrados a CRM'],
-    },
-  ],
+  // Portafolio fallback (cuando se guarda en el Dashboard, la web muestra SOLO los proyectos reales de Supabase)
+  portfolio: [],
 
   // Blog técnico y SEO
   blogPosts: [
     {
       id: 'ordenar-negocio-whatsapp',
       category: 'Sistemas Digitales',
-      date: '18/12/2026',
+      date: '05/01/2027',
       readTime: '4 min',
       title: 'Cómo pasar de atender todo por WhatsApp a tener un sistema real',
       excerpt: 'Señales claras de que tu negocio necesita un entorno digital con agenda, cotizaciones y control de cobros antes de seguir perdiendo ventas.',
       content: [
         'Cuando un negocio crece, los mensajes se acumulan más rápido que las respuestas. Cotizar a mano, buscar capturas de pago en chats antiguos y anotar entregas en papel genera retrasos y pérdida de ventas.',
         'El primer paso es centralizar tres piezas: una presentación clara de tus servicios con precios o rangos, un formulario corto de captación conectado a WhatsApp y una tabla ordenada de clientes y cobros.',
-        'Con un Entorno Digital de Appex puedes empezar en un mes de prueba validado o activar de forma prioritaria el mismo día, delegar en sub-administradores y mantener todo tu historial en orden sin aprender a programar.',
+        'Con un Entorno Digital de Appex Studio puedes empezar en un mes de prueba validado o activar de forma prioritaria el mismo día, delegar en sub-administradores y mantener todo tu historial en orden sin aprender a programar.',
       ],
     },
     {
       id: 'arquitectura-web-rapida',
       category: 'Desarrollo Web',
-      date: '10/12/2026',
+      date: '02/01/2027',
       readTime: '3 min',
       title: 'Por qué una plataforma web ligera convierte más que una página pesada',
       excerpt: 'Velocidad real en móvil, tipografía clara y flujos directos de contacto para que tus visitantes no abandonen antes de cotizar.',
@@ -347,35 +303,35 @@ window.APPEX_DATA = {
     {
       id: 'validar-software-medida',
       category: 'Software a Medida',
-      date: '02/12/2026',
+      date: '01/01/2027',
       readTime: '5 min',
       title: 'Qué validar en el primer vistazo antes de desarrollar tu sistema completo',
       excerpt: 'Cómo estructurar una propuesta funcional en etapas cortas para ahorrar presupuesto y lanzar antes con usuarios reales.',
       content: [
         'El error más común al contratar software a medida es aprobar un desarrollo largo sin validar antes cómo se verá y cómo lo usará el equipo.',
-        'En Appex trabajamos con un proceso de cinco pasos: evaluación, reunión, primer vistazo gratuito, cierre y publicación. Así validas pantallas, flujo comercial y prioridades desde el inicio.',
+        'En Appex Studio trabajamos con un proceso de cinco pasos: evaluación, reunión, primer vistazo gratuito, cierre y publicación. Así validas pantallas, flujo comercial y prioridades desde el inicio.',
         'Esto reduce retrabajos, asegura que cada módulo resuelva un problema real y permite evolucionar tu plataforma sobre una base sólida.',
       ],
     },
   ],
 
-  // Términos y Condiciones — 14 cláusulas exactas (fecha 12/10/2026), cabecera única, gracia unificada a 5 días
+  // Términos y Condiciones — 14 cláusulas (Appex Studio · 2027 · Los Puertos de Altagracia, Zulia)
   termsMeta: {
-    version: 'Versión vigente',
-    date: '12/10/2026',
-    entity: 'Appex · Identificación fiscal V-31.550.230',
+    version: 'Versión vigente 2027',
+    date: '01/01/2027',
+    entity: 'Appex Studio · Identificación fiscal V-31.647.096 · Los Puertos de Altagracia, Zulia',
     gracePeriod: '5 días calendario',
   },
   termsClauses: [
     {
       number: '1',
       title: 'Definiciones',
-      body: 'A los efectos de estos Términos y Condiciones se entiende por: (a) "Plataforma madre": la infraestructura tecnológica y sitio principal operado por Appex (identificación fiscal V-31.550.230); (b) "Entorno Digital": el espacio web modular asignado al Cliente (por ejemplo, entorno-digital-tunegocio); (c) "Cliente": la persona natural o jurídica que contrata un plan o servicio de desarrollo, modernización o mantenimiento; (d) "Usuario final": toda persona que visita o interactúa con el Entorno Digital del Cliente; y (e) "Contenido": textos, imágenes, precios, archivos, datos y comprobantes cargados por el Cliente o sus sub-administradores.',
+      body: 'A los efectos de estos Términos y Condiciones se entiende por: (a) "Plataforma madre": la infraestructura tecnológica y sitio principal operado por Appex Studio (identificación fiscal V-31.647.096, Los Puertos de Altagracia, Estado Zulia, Venezuela); (b) "Entorno Digital": el espacio web modular asignado al Cliente (por ejemplo, entorno-digital-tunegocio); (c) "Cliente": la persona natural o jurídica que contrata un plan o servicio de desarrollo, modernización o mantenimiento; (d) "Usuario final": toda persona que visita o interactúa con el Entorno Digital del Cliente; y (e) "Contenido": textos, imágenes, precios, archivos, datos y comprobantes cargados por el Cliente o sus sub-administradores.',
     },
     {
       number: '2',
       title: 'Objeto del servicio SaaS',
-      body: 'Appex otorga al Cliente una licencia de uso no exclusiva, temporal y revocable para acceder a su Entorno Digital bajo modalidad de software como servicio (SaaS), así como la prestación opcional de servicios de desarrollo web (Web Pro, Tienda Exprés), software a medida y modernización o mantenimiento de plataformas digitales.',
+      body: 'Appex Studio otorga al Cliente una licencia de uso no exclusiva, temporal y revocable para acceder a su Entorno Digital bajo modalidad de software como servicio (SaaS), así como la prestación opcional de servicios de desarrollo web (Web Pro, Tienda Exprés), software a medida, apps y modernización o mantenimiento de plataformas digitales.',
     },
     {
       number: '3',
@@ -385,7 +341,7 @@ window.APPEX_DATA = {
     {
       number: '4',
       title: 'Planes, renovación, período de gracia y pagos',
-      body: 'Los Entornos Digitales se facturan por períodos de 30 días calendario: Entorno Básico ($5,00 USD/mes), Entorno Profesional ($15,00 USD/mes) y Entorno Empresarial ($45,00 USD/mes, sujeto a política de uso justo ampliado de hasta 100 GB y 15 sub-administradores). Solo el primer mes de prueba aplica a $0,00 USD; finalizado dicho mes, el servicio renueva según la tarifa vigente del plan elegido. Una vez vencido el período, el Cliente dispone de un período de gracia unificado de 5 días calendario antes de la suspensión temporal del entorno. Los pagos confirmados no son reembolsables una vez activado el servicio o iniciado el desarrollo. El Cliente es responsable de sus obligaciones fiscales y tributarias derivadas de las ventas o cobros que gestione a través de su entorno.',
+      body: 'Los Entornos Digitales se facturan por períodos de 30 días calendario: Entorno Básico ($5,00 USD/mes), Entorno Profesional ($15,00 USD/mes) y Entorno Empresarial ($45,00 USD/mes, sujeto a política de uso justo ampliado de hasta 100 GB y 15 sub-administradores). Solo el primer mes de prueba aplica a $0,00 USD; finalizado dicho mes, el servicio renueva según la tarifa vigente del plan elegido. Una vez vencido el período, el Cliente dispone de un período de gracia unificado de 5 días calendario antes de la suspensión temporal automática de su web o app. Los pagos confirmados no son reembolsables una vez activado el servicio o iniciado el desarrollo. El Cliente es responsable de sus obligaciones fiscales y tributarias derivadas de las ventas o cobros que gestione a través de su entorno.',
     },
     {
       number: '5',
@@ -400,42 +356,42 @@ window.APPEX_DATA = {
     {
       number: '7',
       title: 'Moderación y medidas preventivas',
-      body: 'Appex se reserva el derecho de revisar, ocultar temporalmente o retirar cualquier Contenido que incumpla estos Términos, afecte la estabilidad técnica o sea requerido por autoridad competente, notificando al Cliente cuando sea legal y operativamente posible.',
+      body: 'Appex Studio se reserva el derecho de revisar, ocultar temporalmente o retirar cualquier Contenido que incumpla estos Términos, afecte la estabilidad técnica o sea requerido por autoridad competente, notificando al Cliente cuando sea legal y operativamente posible.',
     },
     {
       number: '8',
       title: 'Propiedad intelectual',
-      body: 'El código base de la Plataforma madre, diseño de marca Appex, arquitectura, plantillas y documentación pertenecen exclusivamente a Appex. El Cliente conserva la titularidad de su marca, logotipo, base de datos comercial y Contenido propio. En proyectos de desarrollo a medida, los derechos sobre los entregables acordados se transfieren una vez saldado el 100% del proyecto.',
+      body: 'El código base de la Plataforma madre, diseño de marca Appex Studio, arquitectura, plantillas y documentación pertenecen exclusivamente a Appex Studio. El Cliente conserva la titularidad de su marca, logotipo, base de datos comercial y Contenido propio. En proyectos de desarrollo a medida, los derechos sobre los entregables acordados se transfieren una vez saldado el 100% del proyecto.',
     },
     {
       number: '9',
       title: 'Limitación de responsabilidad',
-      body: 'Appex realiza esfuerzos razonables para mantener la disponibilidad y seguridad de la plataforma, sin garantizar operación ininterrumpida frente a fallas de terceros, energía, conectividad o fuerza mayor. En ningún caso la responsabilidad total acumulada de Appex frente al Cliente excederá el monto efectivamente pagado por el Cliente a Appex durante los últimos 30 días calendario previos al evento reclamado.',
+      body: 'Appex Studio realiza esfuerzos razonables para mantener la disponibilidad y seguridad de la plataforma, sin garantizar operación ininterrumpida frente a fallas de terceros, energía, conectividad o fuerza mayor. En ningún caso la responsabilidad total acumulada de Appex Studio frente al Cliente excederá el monto efectivamente pagado por el Cliente a Appex Studio durante los últimos 30 días calendario previos al evento reclamado.',
     },
     {
       number: '10',
       title: 'Indemnidad',
-      body: 'El Cliente acepta mantener indemne a Appex frente a cualquier reclamo, sanción, pérdida o gasto derivado de su Contenido, incumplimiento de estos Términos, disputas comerciales con sus Usuarios finales u omisiones fiscales propias.',
+      body: 'El Cliente acepta mantener indemne a Appex Studio frente a cualquier reclamo, sanción, pérdida o gasto derivado de su Contenido, incumplimiento de estos Términos, disputas comerciales con sus Usuarios finales u omisiones fiscales propias.',
     },
     {
       number: '11',
       title: 'Suspensión y terminación',
-      body: 'Appex podrá suspender o cancelar el acceso a un Entorno Digital ante falta de pago tras el período de gracia de 5 días calendario, detección de fraude, uso abusivo de recursos o incumplimiento grave de estas cláusulas. El Cliente puede solicitar la baja de su plan antes de la fecha de renovación para evitar nuevos cargos.',
+      body: 'Appex Studio podrá suspender automáticamente el acceso a una web o app ante falta de pago tras el período de gracia de 5 días calendario, detección de fraude, uso abusivo de recursos o incumplimiento grave de estas cláusulas. El servicio se reactiva una vez confirmado el pago con soporte técnico.',
     },
     {
       number: '12',
       title: 'Modificaciones a los Términos',
-      body: 'Appex podrá actualizar estos Términos y Condiciones para reflejar mejoras técnicas, nuevos servicios o cambios normativos. La versión vigente indicará siempre su fecha de actualización en esta página; el uso continuado del servicio implica la aceptación de los ajustes.',
+      body: 'Appex Studio podrá actualizar estos Términos y Condiciones para reflejar mejoras técnicas, nuevos servicios o cambios normativos. La versión vigente indicará siempre su fecha de actualización en esta página; el uso continuado del servicio implica la aceptación de los ajustes.',
     },
     {
       number: '13',
       title: 'Legislación aplicable y jurisdicción',
-      body: 'Estos Términos se rigen por las leyes aplicables de la República Bolivariana de Venezuela. Cualquier controversia procurará resolverse primero de forma amistosa y directa; en caso contrario, se someterá a los tribunales competentes correspondientes.',
+      body: 'Estos Términos se rigen por las leyes aplicables de la República Bolivariana de Venezuela. Cualquier controversia procurará resolverse primero de forma amistosa y directa; en caso contrario, se someterá a los tribunales competentes del Estado Zulia.',
     },
     {
       number: '14',
       title: 'Contacto y atención',
-      body: 'Para soporte técnico, validación de pagos, privacidad, eliminación de fotos de verificación o consultas sobre plataformas y sistemas digitales, puedes escribir a appexdeveloperstudio@gmail.com o comunicarte por WhatsApp al +58 424-596-1533 (referencia fiscal V-31.550.230).',
+      body: 'Para soporte técnico, reactivación de servicios, validación de pagos, privacidad o eliminación de fotos de verificación, puedes escribir a appexdeveloperstudio@gmail.com o comunicarte por WhatsApp al +58 412-023-0496 (Los Puertos de Altagracia, Estado Zulia · referencia fiscal V-31.647.096).',
     },
   ],
 
@@ -447,15 +403,15 @@ window.APPEX_DATA = {
     },
     {
       q: '¿Desde qué fecha comienzan a correr los 30 días de mi servicio?',
-      a: 'El conteo de los 30 días inicia únicamente desde la fecha real en que Appex marca tu proyecto o entorno como "Concluido" y te lo entrega. Podrás ver esa fecha exacta, los días restantes y tus notificaciones dentro de tu cuenta en la web.',
+      a: 'El conteo de los 30 días inicia únicamente desde la fecha real en que Appex Studio marca tu proyecto o entorno como "Concluido" y te lo entrega. Podrás ver esa fecha exacta, los días restantes y tus notificaciones dentro de tu cuenta en la web.',
     },
     {
       q: '¿Qué pasa si vence la mensualidad y no pago a tiempo?',
-      a: 'Tienes un período de gracia unificado de 5 días calendario tras el vencimiento de los 30 días. Si al concluir esos 5 días el pago no ha sido confirmado, Appex puede deshabilitar temporalmente el acceso a tu web hasta que se verifique tu comprobante de Pago Móvil.',
+      a: 'Tienes un período de gracia unificado de 5 días calendario tras el vencimiento de los 30 días. Si al concluir esos 5 días el pago no ha sido confirmado, tu web o app se bloqueará automáticamente mostrando un aviso para reactivarlo iniciando sesión y contactando al soporte técnico desde el menú.',
     },
     {
       q: '¿Qué datos se usan para pagar por Pago Móvil?',
-      a: 'Únicamente los datos oficiales de Appex: Banco de Venezuela (0102), teléfono 04245961533, documento V-31.550.230. El conversor USD / EUR / VES que aparece en la web es una guía referencial; confirma la tasa del día al emitir tu transferencia y registra el número de referencia.',
+      a: 'Únicamente los datos oficiales de Appex Studio: Banco de Venezuela (0102), teléfono 0412-023-0496, documento V-31.647.096. El monto en Bolívares se calcula con la tasa vigente publicada desde nuestro panel administrativo.',
     },
     {
       q: '¿Cómo funciona la privacidad de la foto de validación del mes gratis?',
@@ -466,8 +422,8 @@ window.APPEX_DATA = {
       a: 'Tienda Exprés ($650 – $1.800 USD, primera versión en menos de 3 días hábiles) incluye carrito, gestión de inventario, cálculo configurable de impuestos y comprobantes digitales internos. La homologación o facturación fiscal ante el ente tributario corresponde siempre al cliente.',
     },
     {
-      q: '¿El precio de los planes o el carrusel cambia sin avisar?',
-      a: 'Los precios y descripciones visibles en el carrusel se sincronizan en tiempo real desde la base de datos de Appex. Si un plan cambia de tarifa, se reflejará públicamente y cualquier renovación futura respetará las condiciones vigentes informadas previamente.',
+      q: '¿Dónde están ubicados y atienden fuera del Zulia?',
+      a: 'Appex Studio está ubicado en Los Puertos de Altagracia, Estado Zulia, Venezuela, y atendemos proyectos web, sistemas digitales y apps de forma remota para todo el país y el exterior.',
     },
   ],
 
