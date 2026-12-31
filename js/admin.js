@@ -14,6 +14,8 @@
     v2Missing: false,
     v3Missing: false,
     v4Missing: false,
+    v5Missing: false,
+    resumenRange: 'month',
     settings: {
       usd_to_ves: 948.966,
       eur_to_usd: 1.08,
@@ -26,6 +28,7 @@
     },
     orders: [],
     payments: [],
+    revenue: [],
     accounts: [],
     visits: [],
     plans: [],
@@ -95,9 +98,9 @@
 
   function statusCls(status, disabled) {
     if (disabled) return 'status-err';
-    if (['Concluido', 'Reactivada', 'Contactada', 'Convertida', 'Verificado'].includes(status)) return 'status-ok';
+    if (['Concluido', 'Reactivada', 'Contactada', 'Convertida', 'Verificado', 'Finalizado'].includes(status)) return 'status-ok';
     if (['En proceso de desarrollo', 'En revisión', 'Nueva', 'Pendiente'].includes(status)) return 'status-info';
-    if (['Suspendida', 'En pausa', 'Rechazado'].includes(status)) return 'status-warn';
+    if (['Suspendida', 'En pausa', 'Rechazado', 'Cancelado'].includes(status)) return 'status-warn';
     return 'status-muted';
   }
 
@@ -151,19 +154,18 @@
     state.v2Missing = false;
     state.v3Missing = false;
     state.v4Missing = false;
+    state.v5Missing = false;
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-
-    const [leadsR, planR, portR, ordR, accR, visR, setR, payR] = await Promise.all([
+    const [leadsR, planR, portR, ordR, accR, visR, setR, payR, revR] = await Promise.all([
       sb.from('leads').select('*').order('created_at', { ascending: false }),
       sb.from('agency_plans').select('*').order('sort_order', { ascending: true }),
       sb.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
       sb.from('client_orders').select('*').order('created_at', { ascending: false }),
       sb.from('client_accounts').select('*').order('created_at', { ascending: false }),
-      sb.from('page_visits').select('*').gte('visited_at', monthStart).order('visited_at', { ascending: false }),
+      sb.from('page_visits').select('*').order('visited_at', { ascending: false }).limit(2500),
       sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       sb.from('payment_reports').select('*').order('created_at', { ascending: false }),
+      sb.from('revenue_ledger').select('*').order('recorded_at', { ascending: false }),
     ]);
 
     if (leadsR.error) state.error = leadsR.error.message;
@@ -194,6 +196,29 @@
     } else {
       state.payments = payR.data || [];
     }
+
+    if (revR.error) {
+      state.v5Missing = true;
+      state.revenue = [];
+    } else {
+      state.revenue = revR.data || [];
+    }
+
+    // Limpieza automática mensual segura (solo una vez cada 30 días, en solicitudes finalizadas/contacto > 30d)
+    try {
+      const key = 'appex_last_cleanup_ts';
+      const last = Number((window.localStorage && window.localStorage.getItem(key)) || 0);
+      if (!state.v5Missing && Date.now() - last > 30 * 86400000) {
+        const { data: delCount } = await sb.rpc('cleanup_old_orders', { p_days: 30 });
+        if (window.localStorage) window.localStorage.setItem(key, String(Date.now()));
+        if (Number(delCount) > 0) {
+          const ordReload = await sb.from('client_orders').select('*').order('created_at', { ascending: false });
+          if (!ordReload.error && Array.isArray(ordReload.data)) state.orders = ordReload.data;
+          state.notice = 'Limpieza automática mensual: se eliminaron ' + delCount + ' solicitud(es) antigua(s).';
+        }
+      }
+    } catch {}
+
     render();
   }
 
@@ -273,81 +298,183 @@
         btn.disabled = false;
         return;
       }
+      const allowed = await verifyAdminAccess();
+      if (!allowed) {
+        state.user = null;
+        renderAccessDenied(data.user.email || '');
+        return;
+      }
       state.user = data.user;
       await loadAll();
     };
   }
 
-  function renderVisitsChart() {
-    const total = state.visits.length;
-    if (!total) {
-      return `<p class="muted-text" style="font-size:0.88rem;padding:20px 0;">Aún no hay visitas registradas este mes en Supabase. En cuanto alguien entre a index.html aparecerán aquí en tiempo real.</p>`;
+  async function verifyAdminAccess() {
+    if (!sb) return false;
+    try {
+      const { data, error } = await sb.rpc('is_appex_admin');
+      if (error) return false;
+      return data === true;
+    } catch {
+      return false;
     }
-    const buckets = [0, 0, 0, 0, 0];
-    state.visits.forEach((v) => {
-      const day = new Date(v.visited_at).getDate();
-      const idx = Math.min(4, Math.floor((day - 1) / 7));
-      buckets[idx] += 1;
-    });
+  }
+
+  function renderAccessDenied(email) {
+    root.innerHTML = `
+      <div class="bg-band" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;">
+        <img class="bg-band-img" src="assets/images/hero-studio.jpg" alt="" aria-hidden="true" />
+        <div class="bg-band-scrim scrim-blue-deep"></div>
+        <div style="position:relative;z-index:2;width:min(100%,440px);">
+          <div class="card" style="padding:36px;text-align:center;">
+            <strong style="font-size:1.25rem;color:var(--adm-text-strong);display:block;margin-bottom:14px;">Appex <span class="brand-studio">Studio</span></strong>
+            <h1 style="font-size:1.45rem;margin-bottom:10px;">Acceso restringido</h1>
+            <p class="muted-text" style="font-size:0.9rem;line-height:1.55;margin-bottom:22px;">
+              La cuenta <strong>${esc(email || 'actual')}</strong> no tiene permisos de administrador. Este panel es exclusivo para la dirección de Appex Studio.
+            </p>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <a class="btn btn-primary btn-full" href="index.html">← Volver a la web</a>
+              <button type="button" class="btn btn-outline btn-full btn-sm" id="deniedSwitchBtn">Cerrar sesión e ingresar como administrador</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    const sw = document.getElementById('deniedSwitchBtn');
+    if (sw) {
+      sw.onclick = async () => {
+        if (sb) await sb.auth.signOut();
+        state.user = null;
+        renderLogin();
+      };
+    }
+  }
+
+  function getRangeStart(range) {
+    const now = Date.now();
+    if (range === 'week') return now - 7 * 86400000;
+    if (range === 'month') {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+    }
+    return 0;
+  }
+
+  function renderVisitsChart(visitsList, range) {
+    if (!visitsList.length) {
+      return `<p class="muted-text" style="font-size:0.88rem;padding:20px 0;">Aún no hay visitas registradas para este período en Supabase.</p>`;
+    }
+    let buckets = [];
+    let labels = [];
+    if (range === 'week') {
+      buckets = [0, 0, 0, 0, 0, 0, 0];
+      labels = [];
+      const dayMs = 86400000;
+      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(todayStart.getTime() - i * dayMs);
+        labels.push(d.toLocaleDateString('es-VE', { weekday: 'short' }));
+      }
+      visitsList.forEach((v) => {
+        const d = new Date(v.visited_at); d.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((todayStart.getTime() - d.getTime()) / dayMs);
+        if (diffDays >= 0 && diffDays <= 6) buckets[6 - diffDays] += 1;
+      });
+    } else {
+      buckets = [0, 0, 0, 0, 0];
+      labels = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5'];
+      visitsList.forEach((v) => {
+        const day = new Date(v.visited_at).getDate();
+        const idx = Math.min(4, Math.floor((day - 1) / 7));
+        buckets[idx] += 1;
+      });
+    }
     const maxVal = Math.max(1, ...buckets);
-    const labels = ['Sem 1', 'Sem 2', 'Sem 3', 'Sem 4', 'Sem 5'];
     return `
       <div class="bar-chart">
-        ${buckets
-          .map(
-            (val, i) => `
+        ${buckets.map((val, i) => `
           <div class="bar-col">
             <span class="tabular muted-text" style="font-size:0.76rem;">${val}</span>
             <div class="bar-track">
               <div class="bar-fill" style="height:${Math.round((val / maxVal) * 100)}%;"></div>
             </div>
             <span class="muted-text" style="font-size:0.74rem;">${labels[i]}</span>
-          </div>`,
-          )
-          .join('')}
+          </div>`).join('')}
       </div>`;
   }
 
   function viewResumen() {
-    const uniqueVisitors = new Set(state.visits.map((v) => v.visitor_id)).size;
+    const range = state.resumenRange || 'month';
+    const startTs = getRangeStart(range);
+    const rangeLabel = range === 'week' ? 'esta semana' : range === 'month' ? 'este mes' : 'histórico total';
+
+    const filteredVisits = state.visits.filter((v) => new Date(v.visited_at).getTime() >= startTs);
+    const uniqueVisitors = new Set(filteredVisits.map((v) => v.visitor_id)).size;
+
+    const incomeSource = state.revenue.length
+      ? state.revenue.map((r) => ({ usd: Number(r.amount_usd || 0), ves: Number(r.amount_ves || 0), ts: new Date(r.recorded_at).getTime(), ref: r.payment_ref, name: r.client_name || r.client_email, service: r.service_name, days: r.days_credited || 30 }))
+      : state.payments.filter((p) => p.status === 'Verificado').map((p) => ({ usd: Number(p.amount_usd || 0), ves: Number(p.amount_ves || 0), ts: new Date(p.reviewed_at || p.created_at).getTime(), ref: p.payment_ref, name: p.client_name || p.client_email, service: p.service_name, days: p.days_credited || 30 }));
+
+    const filteredIncome = incomeSource.filter((i) => i.ts >= startTs);
+    const totalUsd = filteredIncome.reduce((s, i) => s + i.usd, 0);
+    const totalVes = filteredIncome.reduce((s, i) => s + i.ves, 0);
+
+    const filteredOrders = state.orders.filter((o) => new Date(o.created_at).getTime() >= startTs);
+    const oldOrdersCount = state.orders.filter((o) => Date.now() - new Date(o.created_at).getTime() > 30 * 86400000).length;
     const disabledCount = state.orders.filter((o) => o.site_disabled).length;
     const inDevCount = state.orders.filter((o) => o.status === 'En proceso de desarrollo').length;
 
     return `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+        <p class="muted-text" style="font-size:0.88rem;">Mostrando estadísticas reales de <strong>${rangeLabel}</strong>.</p>
+        <div class="tab-switch" style="margin:0;">
+          <button type="button" class="tab-btn ${range === 'week' ? 'active' : ''}" data-res-range="week">Por semana</button>
+          <button type="button" class="tab-btn ${range === 'month' ? 'active' : ''}" data-res-range="month">Por mes</button>
+          <button type="button" class="tab-btn ${range === 'all' ? 'active' : ''}" data-res-range="all">Todo</button>
+        </div>
+      </div>
+
       <div class="kpi-grid">
         <div class="kpi-card">
-          <span>Visitas reales del mes</span>
-          <strong class="tabular">${state.visits.length}</strong>
+          <span>Recaudado (USD) · ${rangeLabel}</span>
+          <strong class="tabular" style="color:#15803d;">$${totalUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small class="muted-text">${filteredIncome.length} pago(s) verificado(s)</small>
+        </div>
+        <div class="kpi-card">
+          <span>Recaudado (Bs.) · ${rangeLabel}</span>
+          <strong class="tabular" style="color:var(--adm-accent);">Bs. ${totalVes.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small class="muted-text">Tasa actual: Bs. ${Number(state.settings.usd_to_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</small>
+        </div>
+        <div class="kpi-card">
+          <span>Visitas reales · ${rangeLabel}</span>
+          <strong class="tabular">${filteredVisits.length}</strong>
           <small class="muted-text">${uniqueVisitors} visitantes únicos</small>
         </div>
         <div class="kpi-card">
           <span>Clientes registrados</span>
           <strong class="tabular">${state.accounts.length}</strong>
-          <small class="muted-text">Cuentas reales en Supabase</small>
-        </div>
-        <div class="kpi-card">
-          <span>En desarrollo</span>
-          <strong class="tabular">${inDevCount}</strong>
-          <small class="muted-text">${state.orders.length} solicitudes totales</small>
-        </div>
-        <div class="kpi-card">
-          <span>Webs deshabilitadas</span>
-          <strong class="tabular ${disabledCount > 0 ? 'status-warn' : ''}">${disabledCount}</strong>
-          <small class="muted-text">Control por pago vencido</small>
+          <small class="muted-text">${inDevCount} en desarrollo · ${disabledCount} bloqueada(s)</small>
         </div>
       </div>
 
       <div class="grid-2" style="align-items:start;">
         <div class="card">
-          <h2 style="font-size:1.1rem;margin-bottom:4px;">Tráfico real del mes actual</h2>
+          <h2 style="font-size:1.1rem;margin-bottom:4px;">Tráfico real (${rangeLabel})</h2>
           <p class="muted-text" style="font-size:0.83rem;">Registrado directamente desde las visitas reales de tu web (0% datos ficticios).</p>
-          ${renderVisitsChart()}
+          ${renderVisitsChart(filteredVisits, range)}
         </div>
 
         <div class="card">
-          <h2 style="font-size:1.1rem;margin-bottom:12px;">Solicitudes recientes</h2>
-          ${state.orders.length
-            ? state.orders.slice(0, 5).map((o) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <div>
+              <h2 style="font-size:1.1rem;">Solicitudes recientes (${filteredOrders.length})</h2>
+              <small class="muted-text">Limpieza mensual automática (+30 días)</small>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="cleanupOldOrdersBtn">
+              Limpiar +30d${oldOrdersCount > 0 ? ' (' + oldOrdersCount + ')' : ''}
+            </button>
+          </div>
+          ${filteredOrders.length
+            ? filteredOrders.slice(0, 6).map((o) => `
               <div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--adm-border);">
                 <div style="min-width:0;">
                   <strong class="strong-text" style="font-size:0.9rem;display:block;">${esc(o.client_name)} · ${esc(o.service_name)}</strong>
@@ -357,14 +484,34 @@
                   ${o.site_disabled ? 'Web suspendida' : esc(o.status)}
                 </span>
               </div>`).join('')
-            : `<p class="muted-text" style="font-size:0.88rem;">Sin solicitudes registradas todavía.</p>`}
+            : `<p class="muted-text" style="font-size:0.88rem;">Sin solicitudes en este período.</p>`}
         </div>
-      </div>`;
+      </div>
+
+      ${filteredIncome.length ? `
+        <div class="card" style="margin-top:18px;">
+          <h2 style="font-size:1.05rem;margin-bottom:10px;">Detalle de ingresos verificados (${rangeLabel})</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Cliente / Servicio</th><th>Referencia</th><th>Días acreditados</th><th>USD</th><th>Bolívares</th></tr></thead>
+              <tbody>
+                ${filteredIncome.slice(0, 12).map((i) => `
+                  <tr>
+                    <td><strong class="strong-text">${esc(i.name)}</strong><div class="muted-text" style="font-size:0.78rem;">${esc(i.service)}</div></td>
+                    <td class="tabular">${esc(i.ref || '—')}</td>
+                    <td class="tabular">+${Number(i.days || 30)} días</td>
+                    <td class="tabular"><strong>$${i.usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+                    <td class="tabular">Bs. ${i.ves.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>` : ''}`;
   }
 
   function viewOrders() {
     if (!state.orders.length) {
-      return `<div class="card"><p class="muted-text">Cuando un visitante solicite un Entorno Digital o servicio en la web, aparecerá aquí para que inicies desarrollo, marques concluido (arrancando los 30 días), envíes notificaciones o deshabilites la web.</p></div>`;
+      return `<div class="card"><p class="muted-text">Cuando un visitante solicite un Entorno Digital o servicio en la web, aparecerá aquí para que inicies desarrollo, marques concluido (arrancando los 30 días), envíes notificaciones, veas detalles, finalices/elimines o deshabilites la web.</p></div>`;
     }
     return `
       <div class="table-wrap">
@@ -394,6 +541,7 @@
                     <strong class="strong-text">${esc(o.client_name)}</strong>
                     <div class="muted-text" style="font-size:0.78rem;">${esc(o.client_email)} · ${esc(o.service_name)}</div>
                     ${o.payment_ref ? `<div class="tabular muted-text" style="font-size:0.75rem;">Ref. Pago Móvil: ${esc(o.payment_ref)}</div>` : ''}
+                    ${Number(o.balance_usd || 0) > 0 ? `<div class="tabular" style="font-size:0.76rem;color:#15803d;font-weight:600;">Saldo a favor: $${Number(o.balance_usd).toFixed(2)} USD</div>` : ''}
                   </td>
                   <td>
                     <span class="${statusCls(o.status, o.site_disabled)}">${o.site_disabled ? 'Deshabilitada' : esc(o.status)}</span>
@@ -405,6 +553,7 @@
                   </td>
                   <td>
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <button type="button" class="btn btn-outline btn-sm" data-ord-detail="${o.id}">Ver detalles</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-dev="${o.id}">En desarrollo</button>
                       <button type="button" class="btn btn-primary btn-sm" data-ord-done="${o.id}">Concluir (30d)</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-msg="${o.id}">Notificar</button>
@@ -413,6 +562,7 @@
                       <button type="button" class="btn ${o.site_disabled ? 'btn-primary' : 'btn-danger'} btn-sm" data-ord-toggle="${o.id}">
                         ${o.site_disabled ? 'Reactivar web' : 'Deshabilitar web'}
                       </button>
+                      <button type="button" class="btn btn-danger btn-sm" data-ord-end="${o.id}">Finalizar / Eliminar</button>
                     </div>
                   </td>
                 </tr>`;
@@ -427,7 +577,7 @@
       return `<div class="alert alert-warn">Ejecuta <strong>supabase/schema_v4.sql</strong> en tu SQL Editor de Supabase para recibir y verificar comprobantes de Pago Móvil desde el chatbot de Soporte Técnico.</div>`;
     }
     if (!state.payments.length) {
-      return `<div class="card"><p class="muted-text">Aún no hay comprobantes de pago enviados desde Soporte Técnico. Cuando un cliente con servicio suspendido reporte su Pago Móvil y suba la captura, aparecerá aquí para que lo verifiques y reactives su web.</p></div>`;
+      return `<div class="card"><p class="muted-text">Aún no hay comprobantes de pago enviados desde Soporte Técnico o la pestaña Pagos y Saldo. Cuando un cliente reporte su Pago Móvil y suba la captura, aparecerá aquí para que lo verifiques.</p></div>`;
     }
     return `
       <div class="table-wrap">
@@ -449,6 +599,7 @@
                   <strong class="strong-text">${esc(p.client_name || p.client_email)}</strong>
                   <div class="muted-text" style="font-size:0.78rem;">${esc(p.client_email)}</div>
                   <div style="font-size:0.8rem;margin-top:2px;">${esc(p.service_name || 'Servicio')}${p.site_slug ? ' · <code>' + esc(p.site_slug) + '</code>' : ''}</div>
+                  ${p.days_credited ? `<div class="tabular" style="font-size:0.74rem;color:#15803d;font-weight:600;">+${p.days_credited} días acreditados</div>` : ''}
                   ${p.notes ? `<div class="muted-text" style="font-size:0.75rem;margin-top:3px;">Nota: ${esc(p.notes)}</div>` : ''}
                 </td>
                 <td class="tabular" style="font-size:0.84rem;">
@@ -462,7 +613,7 @@
                 <td>
                   ${p.receipt_url
                     ? `<img src="${esc(p.receipt_url)}" alt="Comprobante ${esc(p.payment_ref)}" class="receipt-thumb" data-view-receipt="${p.id}" />`
-                    : '<span class="muted-text" style="font-size:0.78rem;">Sin imagen</span>'}
+                    : `<span class="muted-text" style="font-size:0.76rem;">${p.receipt_deleted ? 'Imagen eliminada (ingreso guardado)' : 'Sin imagen'}</span>`}
                 </td>
                 <td>
                   <span class="${statusCls(p.status, false)}">${esc(p.status)}</span>
@@ -471,6 +622,7 @@
                   <div style="display:flex;flex-wrap:wrap;gap:6px;">
                     ${p.status !== 'Verificado' ? `<button type="button" class="btn btn-primary btn-sm" data-pay-approve="${p.id}">Verificar y activar</button>` : ''}
                     ${p.status === 'Pendiente' ? `<button type="button" class="btn btn-danger btn-sm" data-pay-reject="${p.id}">Rechazar</button>` : ''}
+                    ${p.status === 'Verificado' && p.receipt_url ? `<button type="button" class="btn btn-outline btn-sm" data-pay-del-img="${p.id}">Eliminar captura</button>` : ''}
                   </div>
                 </td>
               </tr>`).join('')}
@@ -488,24 +640,32 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Nombre</th>
+              <th>Nombre / Doc.</th>
               <th>Correo</th>
               <th>Teléfono</th>
               <th>Marca / Empresa</th>
               <th>Registro</th>
-              <th>Acción</th>
+              <th>Acciones</th>
             </tr>
           </thead>
           <tbody>
             ${state.accounts.map((a) => `
               <tr>
-                <td><strong class="strong-text">${esc(a.full_name || 'Cliente')}</strong></td>
+                <td>
+                  <strong class="strong-text">${esc(a.full_name || 'Cliente')}</strong>
+                  ${a.doc_id ? `<div class="muted-text tabular" style="font-size:0.75rem;">${esc(a.doc_id)}</div>` : ''}
+                </td>
                 <td>${esc(a.email)}</td>
                 <td class="tabular">${esc(a.phone || '—')}</td>
                 <td>${esc(a.company || '—')}</td>
                 <td class="tabular">${esc(fmtDate(a.created_at))}</td>
                 <td>
-                  <button type="button" class="btn btn-outline btn-sm" data-acc-notify="${a.id}">Enviar notificación</button>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-acc-edit="${a.id}">Ver / Editar</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-acc-pass="${a.id}">Contraseña</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-acc-notify="${a.id}">Notificar</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-acc-del="${a.id}">Eliminar</button>
+                  </div>
                 </td>
               </tr>`).join('')}
           </tbody>
@@ -800,6 +960,7 @@
           ${state.v2Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v2.sql</strong> en tu SQL Editor de Supabase para habilitar clientes registrados, notificaciones, ciclo de 30+5 días, bloqueo web y visitas reales del mes.</div>` : ''}
           ${state.v3Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v3.sql</strong> en tu SQL Editor de Supabase para guardar la tasa USD→Bs, Pago Móvil, portafolio multi-imagen con link real y bloqueo automático Web/Android.</div>` : ''}
           ${state.v4Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v4.sql</strong> en tu SQL Editor de Supabase para recibir comprobantes de pago en la sección <strong>Pagos</strong> desde el chatbot de Soporte Técnico.</div>` : ''}
+          ${state.v5Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v5.sql</strong> en tu SQL Editor de Supabase para conservar ingresos USD/Bs. permanentes al borrar capturas, saldo a favor, doble pago automático y limpieza mensual (+30 días).</div>` : ''}
           ${state.error ? `<div class="alert alert-error" style="margin-bottom:16px;">${esc(state.error)}</div>` : ''}
           ${state.notice ? `<div class="alert alert-ok" style="margin-bottom:16px;">${esc(state.notice)}</div>` : ''}
 
@@ -1349,6 +1510,224 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
       };
     });
 
+    // Resumen range filters & monthly cleanup button
+    document.querySelectorAll('[data-res-range]').forEach((b) => {
+      b.onclick = () => {
+        state.resumenRange = b.getAttribute('data-res-range') || 'month';
+        render();
+      };
+    });
+
+    const cleanupBtn = document.getElementById('cleanupOldOrdersBtn');
+    if (cleanupBtn) {
+      cleanupBtn.onclick = () => {
+        openModal({
+          title: 'Limpiar solicitudes (+30 días)',
+          desc: 'Libera espacio en la base de datos de forma segura.',
+          size: 'sm',
+          bodyHtml: `<p style="font-size:0.9rem;line-height:1.55;">Se eliminarán las solicitudes con más de <strong>30 días</strong> que estén marcadas como <strong>Finalizado / Cancelado</strong> o sean consultas de contacto sin servicio activo. Las suscripciones activas y bloqueadas NO se borran.</p>`,
+          footHtml: `
+            <button type="button" class="btn btn-outline btn-sm" id="clCancel">Cancelar</button>
+            <button type="button" class="btn btn-danger btn-sm" id="clConfirm">Ejecutar limpieza</button>`,
+        });
+        document.getElementById('clCancel').onclick = closeModal;
+        document.getElementById('clConfirm').onclick = async () => {
+          closeModal();
+          if (!state.v5Missing) {
+            const { data, error } = await sb.rpc('cleanup_old_orders', { p_days: 30 });
+            if (error) { state.error = error.message; render(); return; }
+            await loadAll();
+            toast('Limpieza completada: ' + (Number(data) || 0) + ' solicitud(es) eliminada(s).');
+          } else {
+            const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+            const { data, error } = await sb.from('client_orders').delete().lt('created_at', cutoff).in('status', ['Finalizado', 'Cancelado', 'Completado']).eq('site_disabled', false).select('id');
+            if (error) { state.error = error.message; render(); return; }
+            await loadAll();
+            toast('Limpieza completada: ' + ((data && data.length) || 0) + ' solicitud(es) eliminada(s).');
+          }
+        };
+      };
+    }
+
+    // Order Details & Finalize/Delete modals
+    document.querySelectorAll('[data-ord-detail]').forEach((b) => {
+      b.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-detail')));
+        if (!o) return;
+        openModal({
+          title: 'Detalles del servicio',
+          desc: o.service_name + ' · ID #' + o.id,
+          size: 'md',
+          bodyHtml: `
+            <div style="display:flex;flex-direction:column;gap:8px;font-size:0.9rem;line-height:1.55;">
+              <div><strong>Cliente:</strong> ${esc(o.client_name)} (${esc(o.client_email)})</div>
+              <div><strong>Teléfono:</strong> ${esc(o.phone || '—')} · <strong>Cédula/RIF:</strong> ${esc(o.doc_id || '—')}</div>
+              <div><strong>Marca / Empresa:</strong> ${esc(o.company || '—')}</div>
+              <div><strong>Estado:</strong> ${o.site_disabled ? 'Deshabilitada (bloqueada)' : esc(o.status)}</div>
+              <div><strong>Monto mensual / base:</strong> $${Number(o.amount_usd || 0).toFixed(2)} USD · <strong>Saldo a favor:</strong> $${Number(o.balance_usd || 0).toFixed(2)} USD</div>
+              <div><strong>Referencia Pago Móvil:</strong> ${esc(o.payment_ref || '—')}</div>
+              <div><strong>Creada:</strong> ${esc(fmtDate(o.created_at))} · <strong>Entregada:</strong> ${esc(fmtDate(o.completed_at))}</div>
+              <div><strong>Vence:</strong> ${esc(fmtDate(o.due_at))} · <strong>Fin de gracia:</strong> ${esc(fmtDate(o.grace_until))}</div>
+              <div><strong>Slug:</strong> <code>${esc(o.site_slug || '—')}</code> ${o.site_url ? `· <a href="${esc(o.site_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--adm-accent);">Abrir web ↗</a>` : ''}</div>
+              <div style="margin-top:6px;padding:12px;border-radius:10px;background:var(--adm-surface-2);border:1px solid var(--adm-border);">
+                <strong>Notas / Especificaciones:</strong><br/>${esc(o.details || 'Sin notas adicionales.')}
+              </div>
+            </div>`,
+          footHtml: `<button type="button" class="btn btn-primary btn-sm" id="odClose">Cerrar</button>`,
+        });
+        document.getElementById('odClose').onclick = closeModal;
+      };
+    });
+
+    document.querySelectorAll('[data-ord-end]').forEach((b) => {
+      b.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-ord-end')));
+        if (!o) return;
+        openModal({
+          title: 'Finalizar o eliminar servicio',
+          desc: o.client_name + ' · ' + o.service_name,
+          size: 'sm',
+          bodyHtml: `<p style="font-size:0.9rem;line-height:1.55;">Puedes marcar este servicio como <strong>Finalizado</strong> (conserva historial para limpieza mensual) o <strong>Eliminarlo definitivamente</strong> de Supabase para liberar espacio.</p>`,
+          footHtml: `
+            <button type="button" class="btn btn-outline btn-sm" id="oeCancel">Cancelar</button>
+            <button type="button" class="btn btn-primary btn-sm" id="oeFinish">Finalizar servicio</button>
+            <button type="button" class="btn btn-danger btn-sm" id="oeDelete">Eliminar ahora</button>`,
+        });
+        document.getElementById('oeCancel').onclick = closeModal;
+        document.getElementById('oeFinish').onclick = async () => {
+          const { data, error } = await sb.from('client_orders').update({
+            status: 'Finalizado',
+            site_disabled: false,
+            updated_at: new Date().toISOString(),
+          }).eq('id', o.id).select('id');
+          closeModal();
+          if (error || !data || !data.length) {
+            state.error = error ? error.message : 'No se pudo finalizar el servicio.';
+            render();
+            return;
+          }
+          await loadAll();
+          toast('Servicio marcado como Finalizado.');
+        };
+        document.getElementById('oeDelete').onclick = async () => {
+          const { data, error } = await sb.from('client_orders').delete().eq('id', o.id).select('id');
+          closeModal();
+          if (error || !data || !data.length) {
+            state.error = error ? error.message : 'No se pudo eliminar la solicitud.';
+            render();
+            return;
+          }
+          await loadAll();
+          toast('Solicitud eliminada de la base de datos.');
+        };
+      };
+    });
+
+    // Client account management (Ver/Editar, Contraseña, Notificar, Eliminar)
+    document.querySelectorAll('[data-acc-edit]').forEach((b) => {
+      b.onclick = () => {
+        const a = state.accounts.find((x) => x.id === Number(b.getAttribute('data-acc-edit')));
+        if (!a) return;
+        openModal({
+          title: 'Verificar / Editar cliente',
+          desc: a.email,
+          size: 'sm',
+          bodyHtml: `
+            <form id="accEditForm" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="field"><label>Nombre completo</label><input name="full_name" class="input" value="${esc(a.full_name || '')}" /></div>
+              <div class="field"><label>Correo</label><input name="email" type="email" class="input" value="${esc(a.email || '')}" /></div>
+              <div class="field"><label>Teléfono</label><input name="phone" class="input tabular" value="${esc(a.phone || '')}" /></div>
+              <div class="field"><label>Marca / Empresa</label><input name="company" class="input" value="${esc(a.company || '')}" /></div>
+              <div class="field"><label>Cédula / RIF</label><input name="doc_id" class="input tabular" value="${esc(a.doc_id || '')}" /></div>
+              <div class="field"><label>Dirección</label><input name="address" class="input" value="${esc(a.address || '')}" /></div>
+              <button type="submit" class="btn btn-primary btn-full">Guardar datos verificados</button>
+            </form>`,
+        });
+        document.getElementById('accEditForm').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const { data, error } = await sb.from('client_accounts').update({
+            full_name: String(fd.get('full_name') || '').trim(),
+            email: String(fd.get('email') || '').trim(),
+            phone: String(fd.get('phone') || '').trim(),
+            company: String(fd.get('company') || '').trim(),
+            doc_id: String(fd.get('doc_id') || '').trim(),
+            address: String(fd.get('address') || '').trim(),
+            updated_at: new Date().toISOString(),
+          }).eq('id', a.id).select('id');
+          closeModal();
+          if (error || !data || !data.length) {
+            state.error = error ? error.message : 'No se pudo actualizar el cliente.';
+            render();
+            return;
+          }
+          await loadAll();
+          toast('Datos del cliente actualizados.');
+        };
+      };
+    });
+
+    document.querySelectorAll('[data-acc-pass]').forEach((b) => {
+      b.onclick = () => {
+        const a = state.accounts.find((x) => x.id === Number(b.getAttribute('data-acc-pass')));
+        if (!a) return;
+        const resetRedirect = (window.location && window.location.origin && !window.location.origin.startsWith('file'))
+          ? window.location.origin + '/index.html'
+          : undefined;
+        openModal({
+          title: 'Gestión de contraseña',
+          desc: a.full_name + ' · ' + a.email,
+          size: 'sm',
+          bodyHtml: `
+            <div style="display:flex;flex-direction:column;gap:12px;font-size:0.88rem;line-height:1.55;">
+              <p><strong>Opción 1 (Recomendada):</strong> envía al cliente un enlace oficial de Supabase para que cree su nueva contraseña de forma segura.</p>
+              <button type="button" class="btn btn-primary btn-full" id="sendPwdResetBtn">Enviar correo para cambiar contraseña</button>
+              <div id="pwdResetMsg"></div>
+              <div style="border-top:1px solid var(--adm-border);padding-top:10px;">
+                <p><strong>Opción 2 (Cambio manual forzado):</strong> por seguridad, las contraseñas no se pueden ver ni sobrescribir desde el navegador. Si el cliente perdió acceso a su correo, cámbiala directamente en <strong>Supabase → Authentication → Users → ${esc(a.email)}</strong>.</p>
+              </div>
+            </div>`,
+          footHtml: `<button type="button" class="btn btn-outline btn-sm" id="pwdCloseBtn">Cerrar</button>`,
+        });
+        document.getElementById('pwdCloseBtn').onclick = closeModal;
+        document.getElementById('sendPwdResetBtn').onclick = async () => {
+          const msg = document.getElementById('pwdResetMsg');
+          const { error } = await sb.auth.resetPasswordForEmail(a.email, resetRedirect ? { redirectTo: resetRedirect } : undefined);
+          msg.innerHTML = error
+            ? `<div class="alert alert-error">${esc(error.message)}</div>`
+            : `<div class="alert alert-ok">Correo de cambio de contraseña enviado a <strong>${esc(a.email)}</strong>.</div>`;
+        };
+      };
+    });
+
+    document.querySelectorAll('[data-acc-del]').forEach((b) => {
+      b.onclick = () => {
+        const a = state.accounts.find((x) => x.id === Number(b.getAttribute('data-acc-del')));
+        if (!a) return;
+        openModal({
+          title: 'Eliminar usuario',
+          desc: a.email,
+          size: 'sm',
+          bodyHtml: `<p style="font-size:0.9rem;line-height:1.55;">¿Confirmas eliminar el registro de <strong>${esc(a.full_name || a.email)}</strong> de la lista de clientes? Para eliminar también sus credenciales de acceso definitivamente, hazlo en <strong>Supabase → Authentication → Users</strong>.</p>`,
+          footHtml: `
+            <button type="button" class="btn btn-outline btn-sm" id="adCancel">Cancelar</button>
+            <button type="button" class="btn btn-danger btn-sm" id="adConfirm">Eliminar cliente</button>`,
+        });
+        document.getElementById('adCancel').onclick = closeModal;
+        document.getElementById('adConfirm').onclick = async () => {
+          const { data, error } = await sb.from('client_accounts').delete().eq('id', a.id).select('id');
+          closeModal();
+          if (error || !data || !data.length) {
+            state.error = error ? error.message : 'No se pudo eliminar el usuario.';
+            render();
+            return;
+          }
+          await loadAll();
+          toast('Cliente eliminado del dashboard.');
+        };
+      };
+    });
+
     document.querySelectorAll('[data-acc-notify]').forEach((b) => {
       b.onclick = () => {
         const a = state.accounts.find((x) => x.id === Number(b.getAttribute('data-acc-notify')));
@@ -1383,7 +1762,8 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
     document.querySelectorAll('[data-edit-port]').forEach((b) => {
       b.onclick = () => openPortModal(state.portfolio.find((p) => p.id === Number(b.getAttribute('data-edit-port'))));
     });
-    // Payment verification handlers (Pagos tab)
+
+    // Payment verification handlers (Pagos tab + doble pago automático + borrado de captura)
     document.querySelectorAll('[data-view-receipt]').forEach((img) => {
       img.onclick = () => {
         const p = state.payments.find((x) => x.id === Number(img.getAttribute('data-view-receipt')));
@@ -1400,48 +1780,139 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
     });
 
     document.querySelectorAll('[data-pay-approve]').forEach((b) => {
-      b.onclick = async () => {
+      b.onclick = () => {
         const p = state.payments.find((x) => x.id === Number(b.getAttribute('data-pay-approve')));
         if (!p) return;
-        const now = new Date();
-        const due = new Date(now.getTime() + 30 * 86400000);
-        const grace = new Date(due.getTime() + 5 * 86400000);
+        const linkedOrder = p.order_id ? state.orders.find((x) => x.id === p.order_id) : null;
+        const planPrice = linkedOrder && Number(linkedOrder.amount_usd || 0) > 0 ? Number(linkedOrder.amount_usd) : Math.max(1, Number(p.amount_usd || 5));
+        const paidUsd = Number(p.amount_usd || 0);
+        const monthsCredited = paidUsd + 0.01 >= planPrice ? Math.floor((paidUsd + 0.01) / planPrice) : 0;
+        const daysCredited = monthsCredited * 30;
+        const excessUsd = Math.max(0, Number((paidUsd - monthsCredited * planPrice).toFixed(2)));
 
-        const { data: pUpd, error: pErr } = await sb.from('payment_reports').update({
-          status: 'Verificado',
-          reviewed_at: now.toISOString(),
-        }).eq('id', p.id).select('id');
-        if (pErr || !pUpd || !pUpd.length) {
-          state.error = pErr ? pErr.message : 'No se pudo verificar el pago (revisa public.admin_users).';
-          render();
-          return;
-        }
+        const baseMs = (linkedOrder && linkedOrder.due_at && new Date(linkedOrder.due_at).getTime() > Date.now())
+          ? new Date(linkedOrder.due_at).getTime()
+          : Date.now();
+        const newDue = new Date(baseMs + daysCredited * 86400000);
+        const newGrace = new Date(newDue.getTime() + 5 * 86400000);
 
-        if (p.order_id) {
-          await sb.from('client_orders').update({
-            site_disabled: false,
-            status: 'Concluido',
-            completed_at: now.toISOString(),
-            due_at: due.toISOString(),
-            grace_until: grace.toISOString(),
-            payment_ref: p.payment_ref,
-            updated_at: now.toISOString(),
-          }).eq('id', p.order_id);
-        }
+        openModal({
+          title: 'Confirmar verificación de pago',
+          desc: (p.client_name || p.client_email) + ' · Ref. ' + p.payment_ref,
+          size: 'sm',
+          bodyHtml: `
+            <div style="display:flex;flex-direction:column;gap:12px;font-size:0.88rem;line-height:1.55;">
+              <div class="alert alert-info">
+                Pago recibido: <strong>$${paidUsd.toFixed(2)} USD</strong> (<strong>Bs. ${Number(p.amount_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>)<br/>
+                Plan base: $${planPrice.toFixed(2)}/mes → <strong>${monthsCredited} mes(es) = +${daysCredited} días</strong>${excessUsd > 0 ? `<br/>Excedente al saldo a favor: <strong>+$${excessUsd.toFixed(2)} USD</strong>` : ''}${linkedOrder ? `<br/>Nuevo vencimiento: <strong>${fmtDate(newDue)}</strong> (+5 días de gracia)` : ''}
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chkDelReceipt" checked />
+                <span>Eliminar la imagen del comprobante después de guardar el dinero en la base de datos (libera espacio).</span>
+              </label>
+            </div>`,
+          footHtml: `
+            <button type="button" class="btn btn-outline btn-sm" id="pvCancel">Cancelar</button>
+            <button type="button" class="btn btn-primary btn-sm" id="pvConfirm">Confirmar y acreditar</button>`,
+        });
+        document.getElementById('pvCancel').onclick = closeModal;
+        document.getElementById('pvConfirm').onclick = async () => {
+          const deleteImg = Boolean(document.getElementById('chkDelReceipt') && document.getElementById('chkDelReceipt').checked);
+          const now = new Date();
+          closeModal();
 
-        try {
-          await sendNotification({
-            user_id: p.user_id,
-            client_email: p.client_email,
-            order_id: p.order_id || null,
-            title: 'Pago verificado · Servicio reactivado',
-            message: 'Verificamos tu Pago Móvil (Ref. ' + p.payment_ref + '). Tu servicio "' + (p.service_name || '') + '" ya fue reactivado con un nuevo ciclo de 30 días hasta el ' + fmtDate(due) + '.',
-            kind: 'success',
-          });
-        } catch {}
+          // 1. Guardar permanentemente en revenue_ledger antes de borrar la captura
+          if (!state.v5Missing) {
+            const { error: revErr } = await sb.from('revenue_ledger').insert([{
+              payment_report_id: p.id,
+              order_id: p.order_id || null,
+              client_email: p.client_email || '',
+              client_name: p.client_name || '',
+              service_name: p.service_name || '',
+              payment_ref: p.payment_ref || '',
+              amount_usd: paidUsd,
+              amount_ves: Number(p.amount_ves || 0),
+              usd_rate: Number(p.usd_rate || state.settings.usd_to_ves || 0),
+              months_credited: monthsCredited,
+              days_credited: daysCredited,
+              recorded_at: now.toISOString(),
+            }]);
+            if (revErr) {
+              state.error = 'No se pudo registrar el ingreso en revenue_ledger (la captura no fue borrada): ' + revErr.message;
+              render();
+              return;
+            }
+          }
 
+          // 2. Actualizar reporte de pago (y borrar imagen si fue seleccionado)
+          const updPay = {
+            status: 'Verificado',
+            reviewed_at: now.toISOString(),
+          };
+          if (!state.v5Missing) {
+            updPay.months_credited = monthsCredited;
+            updPay.days_credited = daysCredited;
+            if (deleteImg) {
+              updPay.receipt_url = '';
+              updPay.receipt_deleted = true;
+            }
+          } else if (deleteImg) {
+            updPay.receipt_url = '';
+          }
+
+          const { data: pUpd, error: pErr } = await sb.from('payment_reports').update(updPay).eq('id', p.id).select('id');
+          if (pErr || !pUpd || !pUpd.length) {
+            state.error = pErr ? pErr.message : 'No se pudo verificar el pago (revisa public.admin_users).';
+            render();
+            return;
+          }
+
+          // 3. Activar servicio, sumar días por doble/triple pago y acreditar excedente al saldo
+          if (p.order_id && linkedOrder) {
+            const ordUpd = {
+              site_disabled: false,
+              status: 'Concluido',
+              payment_ref: p.payment_ref,
+              updated_at: now.toISOString(),
+            };
+            if (daysCredited > 0) {
+              if (!linkedOrder.completed_at) ordUpd.completed_at = now.toISOString();
+              ordUpd.due_at = newDue.toISOString();
+              ordUpd.grace_until = newGrace.toISOString();
+            }
+            if (!state.v5Missing && excessUsd > 0) {
+              ordUpd.balance_usd = Number((Number(linkedOrder.balance_usd || 0) + excessUsd).toFixed(2));
+            }
+            await sb.from('client_orders').update(ordUpd).eq('id', p.order_id);
+          }
+
+          try {
+            await sendNotification({
+              user_id: p.user_id,
+              client_email: p.client_email,
+              order_id: p.order_id || null,
+              title: 'Pago verificado · ' + (daysCredited > 0 ? '+' + daysCredited + ' días' : 'Saldo acreditado'),
+              message: 'Verificamos tu Pago Móvil (Ref. ' + p.payment_ref + '). Se acreditaron ' + daysCredited + ' día(s)' + (excessUsd > 0 ? ' y $' + excessUsd.toFixed(2) + ' USD de saldo a favor' : '') + ' en "' + (p.service_name || '') + '". Nuevo vencimiento: ' + fmtDate(newDue) + '.',
+              kind: 'success',
+            });
+          } catch {}
+
+          await loadAll();
+          toast('Pago verificado: +' + daysCredited + ' días acreditados y registrado en ingresos' + (deleteImg ? ' (imagen eliminada).' : '.'));
+        };
+      };
+    });
+
+    document.querySelectorAll('[data-pay-del-img]').forEach((b) => {
+      b.onclick = async () => {
+        const p = state.payments.find((x) => x.id === Number(b.getAttribute('data-pay-del-img')));
+        if (!p) return;
+        const upd = { receipt_url: '' };
+        if (!state.v5Missing) upd.receipt_deleted = true;
+        const { error } = await sb.from('payment_reports').update(upd).eq('id', p.id);
+        if (error) { state.error = error.message; render(); return; }
         await loadAll();
-        toast('Pago verificado y servicio reactivado (+30 días y 5 de gracia).');
+        toast('Captura eliminada. El ingreso permanece guardado.');
       };
     });
 
@@ -1464,7 +1935,7 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
             client_email: p.client_email,
             order_id: p.order_id || null,
             title: 'Pago no verificado',
-            message: 'No pudimos confirmar tu referencia ' + p.payment_ref + '. Por favor revisa el comprobante y vuelve a enviarlo desde Soporte Técnico o escríbenos por WhatsApp.',
+            message: 'No pudimos confirmar tu referencia ' + p.payment_ref + '. Por favor revisa el comprobante y vuelve a enviarlo desde Pagos o Soporte Técnico.',
             kind: 'warn',
           });
         } catch {}
@@ -1487,6 +1958,12 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
     if (!sb) { renderLogin(); return; }
     const { data } = await sb.auth.getSession();
     if (data && data.session && data.session.user) {
+      const allowed = await verifyAdminAccess();
+      if (!allowed) {
+        state.user = null;
+        renderAccessDenied(data.session.user.email || '');
+        return;
+      }
       state.user = data.session.user;
       await loadAll();
     } else {

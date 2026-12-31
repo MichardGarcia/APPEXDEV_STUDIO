@@ -8,6 +8,7 @@
     'servicios',
     'portafolio',
     'blog',
+    'pagos',
     'soporte',
     'contacto',
     'terminos',
@@ -20,6 +21,8 @@
     proyectos: 'portafolio',
     proceso: 'inicio',
     faq: 'inicio',
+    saldo: 'pagos',
+    recargar: 'pagos',
     asistencia: 'soporte',
     'soporte-tecnico': 'soporte',
     'get-started': 'servicios',
@@ -34,6 +37,7 @@
 
   const state = {
     route: readRoute(),
+    prevRoute: 'inicio',
     portfolioFilter: 'Todos',
     converterUsd: 5,
     plans: DATA.plans.slice(),
@@ -42,6 +46,7 @@
     faqOpenIdx: 0,
     sessionUser: null,
     clientOrders: [],
+    clientPayments: [],
     clientNotifs: [],
     knownNotifIds: new Set(),
     portfolioActiveImg: {},
@@ -527,6 +532,9 @@
 
   function navigate(next) {
     if (!VALID_ROUTES.has(next)) next = ROUTE_ALIASES[next] || 'inicio';
+    if (state.route && state.route !== next && !['terminos', 'privacidad'].includes(state.route)) {
+      state.prevRoute = state.route;
+    }
     state.route = next;
     const targetHash = next === 'inicio' ? '#/' : '#/' + next;
     if (window.location.hash !== targetHash) window.location.hash = targetHash;
@@ -534,6 +542,16 @@
     closePopovers();
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function goBackPage() {
+    if (state.prevRoute && state.prevRoute !== state.route) {
+      navigate(state.prevRoute);
+    } else if (window.history && window.history.length > 1) {
+      window.history.back();
+    } else {
+      navigate('inicio');
+    }
   }
 
   // Login Gate helper: blocks hiring/quoting/forms until user signs in
@@ -767,11 +785,13 @@
   async function loadClientData(isPoll = false) {
     if (!supabaseClient || !state.sessionUser) return;
     try {
-      const [ordRes, notRes] = await Promise.all([
+      const [ordRes, notRes, payRes] = await Promise.all([
         supabaseClient.from('client_orders').select('*').order('created_at', { ascending: false }),
         supabaseClient.from('client_notifications').select('*').order('created_at', { ascending: false }),
+        supabaseClient.from('payment_reports').select('id,order_id,service_name,amount_usd,amount_ves,payment_ref,status,months_credited,days_credited,created_at').order('created_at', { ascending: false }),
       ]);
       if (!ordRes.error && Array.isArray(ordRes.data)) state.clientOrders = ordRes.data;
+      if (!payRes.error && Array.isArray(payRes.data)) state.clientPayments = payRes.data;
       if (!notRes.error && Array.isArray(notRes.data)) {
         const fresh = notRes.data;
         if (isPoll) {
@@ -1707,6 +1727,7 @@
           <img class="bg-band-img" src="${esc(DATA.images.vision)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container legal-wrap">
+            <button type="button" class="btn btn-outline btn-sm" data-go-back style="margin-bottom:16px;color:#fff;border-color:rgba(255,255,255,0.4);background:rgba(255,255,255,0.12);">← Volver a la página anterior</button>
             <p class="kicker">Documento Legal · Fecha de referencia ${esc(DATA.termsMeta.date)}</p>
             <h1>Términos y Condiciones de Uso</h1>
             <p class="lead">
@@ -1725,6 +1746,9 @@
               </article>`,
               )
               .join('')}
+            <div style="margin-top:28px;display:flex;justify-content:flex-start;">
+              <button type="button" class="btn btn-primary" data-go-back>← Volver a la página anterior</button>
+            </div>
           </div>
         </section>
       </div>`;
@@ -1737,6 +1761,7 @@
           <img class="bg-band-img" src="${esc(DATA.images.cloud)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container legal-wrap">
+            <button type="button" class="btn btn-outline btn-sm" data-go-back style="margin-bottom:16px;color:#fff;border-color:rgba(255,255,255,0.4);background:rgba(255,255,255,0.12);">← Volver a la página anterior</button>
             <p class="kicker">Privacidad y Retención</p>
             <h1>Política de Privacidad y Manejo de Fotos</h1>
             <p class="lead">
@@ -1755,9 +1780,279 @@
               </article>`,
               )
               .join('')}
+            <div style="margin-top:28px;display:flex;justify-content:flex-start;">
+              <button type="button" class="btn btn-primary" data-go-back>← Volver a la página anterior</button>
+            </div>
           </div>
         </section>
       </div>`;
+  }
+
+  // Dedicated Pagos y Saldo tab (#/pagos)
+  function viewPagos() {
+    if (!state.sessionUser) {
+      return `
+        <div class="view-enter">
+          <section class="page-hero bg-band hero-on-photo" style="padding:68px 0 50px;">
+            <img class="bg-band-img" src="${esc(DATA.images.process)}" alt="" aria-hidden="true" />
+            <div class="bg-band-scrim scrim-hero-dark"></div>
+            <div class="container">
+              <p class="kicker">Pagos y Recarga de Saldo</p>
+              <h1>Renueva tu servicio o aumenta tu saldo</h1>
+              <p class="lead">Paga uno o varios meses por adelantado con Pago Móvil; cada pago adicional suma automáticamente más días a tu servicio.</p>
+            </div>
+          </section>
+          <section class="section">
+            <div class="container" style="max-width:600px;">
+              <div class="card-glass auth-gate-card">
+                <div class="appex-lock-badge" style="margin:0 auto 4px;" aria-hidden="true">$</div>
+                <h2 style="font-size:1.35rem;color:var(--text-strong);">Inicia sesión para realizar pagos</h2>
+                <p style="font-size:0.92rem;color:var(--muted);line-height:1.58;">Accede a tu cuenta para consultar tu saldo a favor, tus días restantes y reportar tus pagos de forma segura.</p>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
+                  <button type="button" class="btn btn-primary" id="pagosLoginGateBtn">Iniciar sesión</button>
+                  <button type="button" class="btn btn-outline" id="pagosSignupGateBtn">Crear cuenta gratis</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>`;
+    }
+
+    const totalBalance = state.clientOrders.reduce((s, o) => s + Number(o.balance_usd || 0), 0);
+    const defaultOrder = state.clientOrders[0] || null;
+    const baseUsd = defaultOrder && Number(defaultOrder.amount_usd || 0) > 0 ? Number(defaultOrder.amount_usd) : 5;
+
+    return `
+      <div class="view-enter">
+        <section class="page-hero bg-band hero-on-photo" style="padding:68px 0 50px;">
+          <img class="bg-band-img" src="${esc(DATA.images.process)}" alt="" aria-hidden="true" />
+          <div class="bg-band-scrim scrim-hero-dark"></div>
+          <div class="container">
+            <p class="kicker">Pagos y Saldo · ${esc(state.sessionUser.email || '')}</p>
+            <h1>Realizar pago o recargar saldo</h1>
+            <p class="lead">Si realizas doble pago o pagas varios meses juntos, nuestro sistema suma automáticamente los días adicionales a tu fecha de vencimiento.</p>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="container">
+            <div class="grid-2" style="align-items:start;">
+              <form id="balancePayForm" class="card-glass" style="display:flex;flex-direction:column;gap:14px;">
+                <h2 style="font-size:1.3rem;">Reportar pago / Aumentar saldo</h2>
+                <div class="field">
+                  <label for="bpOrder">Servicio a pagar o recargar *</label>
+                  <select id="bpOrder" name="order_id" class="select">
+                    ${state.clientOrders.length
+                      ? state.clientOrders.map((o) => {
+                          const price = Number(o.amount_usd || 0) > 0 ? Number(o.amount_usd) : 5;
+                          return `<option value="${o.id}" data-price="${price}">${esc(o.service_name)}${o.company ? ' (' + esc(o.company) + ')' : ''} · $${price}/mes${Number(o.balance_usd || 0) > 0 ? ' · Saldo: $' + Number(o.balance_usd).toFixed(2) : ''}</option>`;
+                        }).join('')
+                      : `<option value="" data-price="5">Recarga general / Nuevo saldo (sin servicio vinculado)</option>`}
+                  </select>
+                </div>
+
+                <div>
+                  <span style="display:block;font-size:0.84rem;font-weight:600;color:var(--text-strong);margin-bottom:8px;">Elige cuántos meses deseas cubrir o monto libre:</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-bp-mult="1">1 mes (+30 días)</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-bp-mult="2">2 meses (+60 días)</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-bp-mult="3">3 meses (+90 días)</button>
+                  </div>
+                </div>
+
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="bpAmount">Monto a pagar (USD) *</label>
+                    <input id="bpAmount" name="amount_usd" type="number" step="0.01" min="1" required class="input tabular" value="${baseUsd.toFixed(2)}" />
+                  </div>
+                  <div class="field">
+                    <label>Equivalente en Bolívares</label>
+                    <div id="bpVesDisplay" class="input tabular" style="display:flex;align-items:center;font-weight:700;color:var(--blue);background:var(--surface-2);">Bs. ${fmtNum(usdToVes(baseUsd))}</div>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="bpRef">Número de referencia Pago Móvil *</label>
+                  <input id="bpRef" name="payment_ref" class="input tabular" required placeholder="Ej. 00458912" />
+                </div>
+
+                <div class="field">
+                  <label for="bpFile">Captura del comprobante *</label>
+                  <input id="bpFile" name="receipt" type="file" accept="image/*" required class="input" style="padding:8px;" />
+                  <img id="bpPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
+                </div>
+
+                <div class="field">
+                  <label for="bpNotes">Notas (opcional)</label>
+                  <textarea id="bpNotes" name="notes" class="textarea" rows="2" placeholder="Ej. Doble pago por 2 meses de servicio"></textarea>
+                </div>
+
+                <div id="bpErr"></div>
+                <button type="submit" class="btn btn-primary btn-full" id="bpSubmitBtn">Enviar pago para verificación</button>
+              </form>
+
+              <div style="display:flex;flex-direction:column;gap:20px;">
+                <div class="card">
+                  <span style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Tu saldo a favor acumulado</span>
+                  <div class="tabular" style="font-size:2rem;font-weight:700;color:var(--blue);margin:4px 0 8px;">$${fmtNum(totalBalance)} USD</div>
+                  <p style="font-size:0.85rem;color:var(--muted);line-height:1.5;">
+                    Los excedentes pagados se acreditan automáticamente como saldo a favor y los pagos dobles/triples extienden tu vencimiento por cada mes cubierto.
+                  </p>
+                </div>
+
+                <div class="pago-box">
+                  <h3 style="font-size:1.05rem;margin-bottom:8px;">Datos oficiales de Pago Móvil</h3>
+                  <div class="pago-row"><span>Banco</span><strong>${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</strong></div>
+                  <div class="pago-row">
+                    <span>Teléfono</span>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <strong class="tabular">${esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone)}</strong>
+                      <button type="button" class="copy-mini" data-copy-bp="${esc(state.pagoMovil.phone)}">Copiar</button>
+                    </div>
+                  </div>
+                  <div class="pago-row">
+                    <span>Cédula / Doc.</span>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <strong class="tabular">${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</strong>
+                      <button type="button" class="copy-mini" data-copy-bp="${esc(state.pagoMovil.idNumber)}">Copiar</button>
+                    </div>
+                  </div>
+                  <div class="pago-row"><span>Tasa guía actual</span><strong class="tabular">Bs. ${fmtNum(state.rates.usdToVes)}</strong></div>
+                </div>
+
+                <div class="card">
+                  <h3 style="font-size:1.05rem;margin-bottom:10px;">Tus pagos reportados</h3>
+                  ${state.clientPayments.length
+                    ? state.clientPayments.map((p) => `
+                      <div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:0.84rem;">
+                        <div>
+                          <strong style="color:var(--text-strong);">${esc(p.service_name || 'Recarga')}</strong>
+                          <div class="muted-text tabular" style="font-size:0.76rem;">Ref. ${esc(p.payment_ref)} · ${esc(fmtDate(p.created_at))}${p.days_credited ? ' · +' + p.days_credited + 'd' : ''}</div>
+                        </div>
+                        <div style="text-align:right;" class="tabular">
+                          <strong>$${fmtNum(p.amount_usd)}</strong>
+                          <div style="font-size:0.74rem;font-weight:600;color:${p.status === 'Verificado' ? '#15803d' : p.status === 'Rechazado' ? '#b91c1c' : '#1d4ed8'};">${esc(p.status)}</div>
+                        </div>
+                      </div>`).join('')
+                    : `<p style="font-size:0.85rem;color:var(--muted);">Aún no tienes pagos reportados.</p>`}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  function bindPagosView() {
+    const lBtn = document.getElementById('pagosLoginGateBtn');
+    if (lBtn) lBtn.onclick = () => openAuthModal('login', () => render());
+    const sBtn = document.getElementById('pagosSignupGateBtn');
+    if (sBtn) sBtn.onclick = () => openAuthModal('signup', () => render());
+
+    document.querySelectorAll('[data-copy-bp]').forEach((b) => {
+      b.onclick = () => copyText(b.getAttribute('data-copy-bp'), b);
+    });
+
+    const form = document.getElementById('balancePayForm');
+    if (!form) return;
+
+    const orderSel = document.getElementById('bpOrder');
+    const amountInput = document.getElementById('bpAmount');
+    const vesBox = document.getElementById('bpVesDisplay');
+    const fileInput = document.getElementById('bpFile');
+    const preview = document.getElementById('bpPreview');
+    let receiptDataUrl = '';
+
+    const updateVes = () => {
+      const val = Number(amountInput.value || 0);
+      if (vesBox) vesBox.textContent = 'Bs. ' + fmtNum(usdToVes(val));
+    };
+
+    const getSelectedPrice = () => {
+      const opt = orderSel && orderSel.options ? orderSel.options[orderSel.selectedIndex] : null;
+      return opt ? Number(opt.getAttribute('data-price') || 5) : 5;
+    };
+
+    amountInput.addEventListener('input', updateVes);
+    orderSel.addEventListener('change', () => {
+      amountInput.value = getSelectedPrice().toFixed(2);
+      updateVes();
+    });
+    document.querySelectorAll('[data-bp-mult]').forEach((b) => {
+      b.onclick = () => {
+        const mult = Number(b.getAttribute('data-bp-mult')) || 1;
+        amountInput.value = (getSelectedPrice() * mult).toFixed(2);
+        updateVes();
+      };
+    });
+
+    fileInput.onchange = async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) { receiptDataUrl = ''; return; }
+      try {
+        receiptDataUrl = await compressReceiptImage(file);
+        if (preview) { preview.src = receiptDataUrl; preview.classList.remove('hidden'); }
+      } catch (err) {
+        document.getElementById('bpErr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
+      }
+    };
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('bpErr');
+      errBox.innerHTML = '';
+      if (!supabaseClient || !state.sessionUser) {
+        errBox.innerHTML = '<div class="alert alert-error">Debes mantener tu sesión iniciada.</div>';
+        return;
+      }
+      if (!receiptDataUrl) {
+        errBox.innerHTML = '<div class="alert alert-warn">Sube la captura del comprobante antes de enviar.</div>';
+        return;
+      }
+      const fd = new FormData(form);
+      const oid = fd.get('order_id') ? Number(fd.get('order_id')) : null;
+      const ord = oid ? state.clientOrders.find((x) => x.id === oid) : null;
+      const amountUsd = Number(fd.get('amount_usd') || 0);
+      const amountVes = Number(usdToVes(amountUsd).toFixed(2));
+      const ref = String(fd.get('payment_ref') || '').trim();
+      const notes = String(fd.get('notes') || '').trim();
+      const btn = document.getElementById('bpSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Enviando pago...';
+
+      const { error } = await supabaseClient.from('payment_reports').insert([{
+        order_id: oid,
+        user_id: state.sessionUser.id,
+        client_email: state.sessionUser.email || '',
+        client_name: (ord && ord.client_name) || (state.sessionUser.user_metadata && state.sessionUser.user_metadata.full_name) || '',
+        service_name: (ord && ord.service_name) || 'Recarga de saldo',
+        site_slug: (ord && ord.site_slug) || '',
+        amount_usd: amountUsd,
+        amount_ves: amountVes,
+        usd_rate: Number(state.rates.usdToVes || 0),
+        payment_ref: ref,
+        receipt_url: receiptDataUrl,
+        notes,
+        status: 'Pendiente',
+      }]);
+
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = 'Enviar pago para verificación';
+        errBox.innerHTML = `<div class="alert alert-error">${esc(error.message)}</div>`;
+        return;
+      }
+
+      await loadClientData();
+      openModal({
+        title: 'Pago enviado para verificación',
+        desc: 'Referencia ' + ref,
+        size: 'sm',
+        bodyHtml: `<div class="alert alert-ok">Recibimos tu reporte de <strong>$${fmtNum(amountUsd)} USD (Bs. ${fmtNum(amountVes)})</strong>. Apenas lo verifiquemos manualmente, acreditaremos tus días o saldo y te notificaremos.</div>`,
+        footHtml: `<button type="button" class="btn btn-primary btn-sm" id="bpDoneOk">Entendido</button>`,
+      });
+      document.getElementById('bpDoneOk').onclick = () => { closeModal(); render(); };
+    };
   }
 
   // Image compression helper for Pago Móvil proof receipts
@@ -2557,6 +2852,7 @@
     if (state.route === 'servicios') app.innerHTML = viewServicios();
     else if (state.route === 'portafolio') app.innerHTML = viewPortafolio();
     else if (state.route === 'blog') app.innerHTML = viewBlog();
+    else if (state.route === 'pagos') app.innerHTML = viewPagos();
     else if (state.route === 'soporte') app.innerHTML = viewSoporte();
     else if (state.route === 'contacto') app.innerHTML = viewContacto();
     else if (state.route === 'terminos') app.innerHTML = viewTerminos();
@@ -2676,6 +2972,11 @@
     bindFaqToggles();
 
     bindSupportChatbot();
+    bindPagosView();
+
+    document.querySelectorAll('[data-go-back]').forEach((b) => {
+      b.onclick = goBackPage;
+    });
 
     const contactLoginGateBtn = document.getElementById('contactLoginGateBtn');
     if (contactLoginGateBtn) contactLoginGateBtn.onclick = () => openAuthModal('login', () => render());
