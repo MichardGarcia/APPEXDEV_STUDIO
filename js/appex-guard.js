@@ -80,13 +80,14 @@
     overlay.setAttribute('role', 'alertdialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Servicio deshabilitado');
+    var safeAppexBase = /^https?:\/\//i.test(appexUrl) ? appexUrl.replace(/\/+$/, '') : 'https://appex-studio.netlify.app';
     overlay.innerHTML =
       '<div class="apx-lock-card">' +
       '<div class="apx-lock-brand">Appex <span>Studio</span></div>' +
       '<div class="apx-lock-badge" aria-hidden="true">!</div>' +
       '<h2>Ups, lo siento. Tu servicio ha sido deshabilitado.</h2>' +
       '<p>Para reactivarlo, contáctanos a través de nuestra web iniciando sesión y contactando al soporte técnico desde el menú.</p>' +
-      '<a class="apx-lock-btn" href="' + appexUrl.replace(/\/+$/, '').replace(/"/g, '&quot;') + '/#/soporte" target="_top" rel="noopener noreferrer">Ir a Soporte Técnico y reactivar</a>' +
+      '<a class="apx-lock-btn" href="' + safeAppexBase.replace(/"/g, '&quot;') + '/#/soporte" target="_top" rel="noopener noreferrer">Ir a Soporte Técnico y reactivar</a>' +
       '</div>';
 
     (document.body || document.documentElement).appendChild(overlay);

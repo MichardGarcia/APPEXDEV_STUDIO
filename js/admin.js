@@ -68,6 +68,22 @@
       .replace(/'/g, '&#39;');
   }
 
+  function safeUrl(raw, allowDataImage = false) {
+    const s = String(raw || '').trim();
+    if (!s || s.includes('..') || s.includes('\\')) return '';
+    if (allowDataImage && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    if (/^assets\/[A-Za-z0-9/_.-]+$/.test(s)) return s;
+    if (!/^https?:\/\//i.test(s)) return '';
+    try {
+      const parsed = new URL(s);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch {}
+    return '';
+  }
+
+  const ALLOWED_IMG_EXTS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  const MAX_IMG_BYTES = 5 * 1024 * 1024;
+
   function money(n) {
     return '$' + (Number(n) || 0).toLocaleString('en-US');
   }
@@ -223,9 +239,15 @@
   }
 
   async function uploadToStorage(file) {
-    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!file || !ALLOWED_IMG_EXTS[file.type]) {
+      throw new Error('Formato no permitido. Solo se aceptan imágenes JPG, PNG o WebP.');
+    }
+    if (file.size > MAX_IMG_BYTES) {
+      throw new Error('La imagen excede el tamaño máximo permitido (5 MB).');
+    }
+    const ext = ALLOWED_IMG_EXTS[file.type];
     const filePath = `proyectos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await sb.storage.from(bucket).upload(filePath, file, { cacheControl: '3600', upsert: false });
+    const { error } = await sb.storage.from(bucket).upload(filePath, file, { contentType: file.type, cacheControl: '3600', upsert: false });
     if (error) throw new Error('Error subiendo imagen: ' + error.message);
     const { data } = sb.storage.from(bucket).getPublicUrl(filePath);
     return data.publicUrl;
@@ -549,7 +571,7 @@
                   <td class="tabular" style="font-size:0.8rem;">${esc(cycle)}</td>
                   <td style="font-size:0.78rem;">
                     ${o.site_slug ? `<div>Slug: <code>${esc(o.site_slug)}</code></div>` : '—'}
-                    ${o.site_url ? `<a href="${esc(o.site_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--adm-accent);">Abrir web ↗</a>` : ''}
+                    ${safeUrl(o.site_url) ? `<a href="${esc(safeUrl(o.site_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--adm-accent);">Abrir web ↗</a>` : ''}
                   </td>
                   <td>
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -611,8 +633,8 @@
                   <div class="muted-text" style="font-size:0.74rem;">${esc(fmtDate(p.created_at))}</div>
                 </td>
                 <td>
-                  ${p.receipt_url
-                    ? `<img src="${esc(p.receipt_url)}" alt="Comprobante ${esc(p.payment_ref)}" class="receipt-thumb" data-view-receipt="${p.id}" />`
+                  ${safeUrl(p.receipt_url, true)
+                    ? `<img src="${esc(safeUrl(p.receipt_url, true))}" alt="Comprobante ${esc(p.payment_ref)}" class="receipt-thumb" data-view-receipt="${p.id}" />`
                     : `<span class="muted-text" style="font-size:0.76rem;">${p.receipt_deleted ? 'Imagen eliminada (ingreso guardado)' : 'Sin imagen'}</span>`}
                 </td>
                 <td>
@@ -756,11 +778,11 @@
             const cover = imgs[0] || '';
             return `
               <article class="card" style="display:flex;flex-direction:column;">
-                ${cover ? `<div style="width:100%;height:150px;background:#0b1322;border-radius:10px;overflow:hidden;margin-bottom:12px;display:flex;align-items:center;justify-content:center;"><img src="${esc(cover)}" alt="${esc(p.title)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>` : ''}
+                ${safeUrl(cover, true) ? `<div style="width:100%;height:150px;background:#0b1322;border-radius:10px;overflow:hidden;margin-bottom:12px;display:flex;align-items:center;justify-content:center;"><img src="${esc(safeUrl(cover, true))}" alt="${esc(p.title)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>` : ''}
                 <small class="muted-text">${esc(p.category)} · ${esc(p.year || '2027')} · ${imgs.length} foto(s)</small>
                 <h3 style="margin-top:4px;font-size:1.06rem;">${esc(p.title)}</h3>
                 <p class="muted-text" style="font-size:0.84rem;margin-top:6px;flex:1;">${esc(p.summary)}</p>
-                ${p.project_url ? `<a href="${esc(p.project_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--adm-accent);margin-top:8px;word-break:break-all;">${esc(p.project_url)} ↗</a>` : ''}
+                ${safeUrl(p.project_url) ? `<a href="${esc(safeUrl(p.project_url))}" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--adm-accent);margin-top:8px;word-break:break-all;">${esc(safeUrl(p.project_url))} ↗</a>` : ''}
                 <div style="display:flex;gap:8px;margin-top:14px;">
                   <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-port="${p.id}">Editar</button>
                   <button type="button" class="btn btn-danger btn-sm" data-del-port="${p.id}">Borrar</button>
@@ -1222,7 +1244,7 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
       }
       box.innerHTML = `<div class="admin-img-grid">${imgs.map((u, i) => `
         <div class="admin-img-tile">
-          <img src="${esc(u)}" alt="" />
+          <img src="${esc(safeUrl(u, true))}" alt="" />
           <button type="button" class="admin-img-del" data-rm-img="${i}" aria-label="Quitar imagen">✕</button>
         </div>`).join('')}</div>`;
       box.querySelectorAll('[data-rm-img]').forEach((b) => {
@@ -1248,7 +1270,7 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
           <div class="field full"><label>Características clave (una por línea)</label><textarea name="specs" class="textarea" rows="3" placeholder="Diseño adaptable&#10;Panel de administración&#10;Integración con WhatsApp">${esc(item ? (Array.isArray(item.specs) ? item.specs.join('\n') : item.specs || '') : '')}</textarea></div>
           <div class="field full">
             <label>Subir varias imágenes (cualquier proporción: 9:19, 5:4, 16:9...)</label>
-            <input type="file" id="portFiles" accept="image/*" multiple />
+            <input type="file" id="portFiles" accept="image/jpeg,image/png,image/webp" multiple />
             <div id="portUploadStatus" class="muted-text" style="font-size:0.78rem;margin-top:4px;"></div>
           </div>
           <div class="field full">
@@ -1274,8 +1296,12 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
 
     document.getElementById('portAddUrlBtn').onclick = () => {
       const inp = document.getElementById('portAddUrlInp');
-      const val = (inp.value || '').trim();
-      if (!val) return;
+      const val = safeUrl((inp.value || '').trim());
+      if (!val) {
+        const st = document.getElementById('portUploadStatus');
+        if (st) st.textContent = 'Ingresa una URL válida que empiece por https:// o http://.';
+        return;
+      }
       imgs.push(val);
       inp.value = '';
       renderImgList();
@@ -1307,12 +1333,12 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
         title: String(fd.get('title') || '').trim(),
         category: String(fd.get('category') || 'Sistemas Digitales').trim(),
         summary: String(fd.get('summary') || '').trim(),
-        project_url: String(fd.get('project_url') || '').trim(),
+        project_url: safeUrl(String(fd.get('project_url') || '').trim()),
         metric: String(fd.get('metric') || '').trim(),
         specs: String(fd.get('specs') || '').trim(),
         year: String(fd.get('year') || '2027').trim(),
-        image_url: imgs[0] || '',
-        images: imgs,
+        image_url: safeUrl(imgs[0] || '', true),
+        images: imgs.map((u) => safeUrl(u, true)).filter(Boolean),
       };
       const res = item
         ? await sb.from('portfolio_items').update(payload).eq('id', item.id)
@@ -1568,7 +1594,7 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
               <div><strong>Referencia Pago Móvil:</strong> ${esc(o.payment_ref || '—')}</div>
               <div><strong>Creada:</strong> ${esc(fmtDate(o.created_at))} · <strong>Entregada:</strong> ${esc(fmtDate(o.completed_at))}</div>
               <div><strong>Vence:</strong> ${esc(fmtDate(o.due_at))} · <strong>Fin de gracia:</strong> ${esc(fmtDate(o.grace_until))}</div>
-              <div><strong>Slug:</strong> <code>${esc(o.site_slug || '—')}</code> ${o.site_url ? `· <a href="${esc(o.site_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--adm-accent);">Abrir web ↗</a>` : ''}</div>
+              <div><strong>Slug:</strong> <code>${esc(o.site_slug || '—')}</code> ${safeUrl(o.site_url) ? `· <a href="${esc(safeUrl(o.site_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--adm-accent);">Abrir web ↗</a>` : ''}</div>
               <div style="margin-top:6px;padding:12px;border-radius:10px;background:var(--adm-surface-2);border:1px solid var(--adm-border);">
                 <strong>Notas / Especificaciones:</strong><br/>${esc(o.details || 'Sin notas adicionales.')}
               </div>
@@ -1772,7 +1798,7 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
           title: 'Comprobante · Ref. ' + p.payment_ref,
           desc: (p.client_name || p.client_email) + ' · ' + (p.service_name || '') + ' · $' + Number(p.amount_usd || 0).toFixed(2) + ' USD (Bs. ' + Number(p.amount_ves || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ')',
           size: 'lg',
-          bodyHtml: `<img src="${esc(p.receipt_url)}" alt="Comprobante" class="receipt-preview-lg" />`,
+          bodyHtml: `<img src="${esc(safeUrl(p.receipt_url, true))}" alt="Comprobante" class="receipt-preview-lg" />`,
           footHtml: `<button type="button" class="btn btn-primary btn-sm" id="rcCloseBtn">Cerrar</button>`,
         });
         document.getElementById('rcCloseBtn').onclick = closeModal;
@@ -1821,7 +1847,38 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
           const now = new Date();
           closeModal();
 
-          // 1. Guardar permanentemente en revenue_ledger antes de borrar la captura
+          // 0. Preferir verificación atómica en el servidor (schema_v6_security.sql)
+          try {
+            const { data: rpcRes, error: rpcErr } = await sb.rpc('verify_payment_report', {
+              p_payment_id: p.id,
+              p_delete_receipt: deleteImg,
+            });
+            if (!rpcErr && rpcRes && rpcRes.ok) {
+              const rDays = Number(rpcRes.days_credited || 0);
+              const rExcess = Number(rpcRes.excess_usd || 0);
+              const rDue = rpcRes.due_at ? fmtDate(rpcRes.due_at) : fmtDate(newDue);
+              try {
+                await sendNotification({
+                  user_id: p.user_id,
+                  client_email: p.client_email,
+                  order_id: p.order_id || null,
+                  title: 'Pago verificado · ' + (rDays > 0 ? '+' + rDays + ' días' : 'Saldo acreditado'),
+                  message: 'Verificamos tu Pago Móvil (Ref. ' + p.payment_ref + '). Se acreditaron ' + rDays + ' día(s)' + (rExcess > 0 ? ' y $' + rExcess.toFixed(2) + ' USD de saldo a favor' : '') + ' en "' + (p.service_name || '') + '". Nuevo vencimiento: ' + rDue + '.',
+                  kind: 'success',
+                });
+              } catch {}
+              await loadAll();
+              toast('Pago verificado en el servidor: +' + rDays + ' días acreditados' + (deleteImg ? ' (imagen eliminada).' : '.'));
+              return;
+            }
+            if (rpcErr && !/function public\.verify_payment_report/i.test(rpcErr.message || '') && !/Could not find the function/i.test(rpcErr.message || '')) {
+              state.error = 'No se pudo verificar el pago: ' + rpcErr.message;
+              render();
+              return;
+            }
+          } catch {}
+
+          // Respaldo mientras se ejecuta schema_v6_security.sql
           if (!state.v5Missing) {
             const { error: revErr } = await sb.from('revenue_ledger').insert([{
               payment_report_id: p.id,

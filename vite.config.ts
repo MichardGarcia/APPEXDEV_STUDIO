@@ -11,7 +11,7 @@ export default defineConfig(() => {
         closeBundle(error?: Error): void {
           if (error) return;
           const distDir = path.resolve(__dirname, 'dist');
-          const entries = ['admin.html', 'css', 'js', 'assets', 'supabase'];
+          const entries = ['admin.html', 'css', 'js', 'assets'];
           for (const entry of entries) {
             const src = path.resolve(__dirname, entry);
             const dest = path.resolve(distDir, entry);

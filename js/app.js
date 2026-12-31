@@ -66,6 +66,41 @@
       .replace(/'/g, '&#39;');
   }
 
+  function safeUrl(raw, allowDataImage = false) {
+    const s = String(raw || '').trim();
+    if (!s || s.includes('..') || s.includes('\\')) return '';
+    if (allowDataImage && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    if (/^assets\/[A-Za-z0-9/_.-]+$/.test(s)) return s;
+    if (!/^https?:\/\//i.test(s)) return '';
+    try {
+      const parsed = new URL(s);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+    } catch {}
+    return '';
+  }
+
+  const ALLOWED_IMG_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const MAX_IMG_BYTES = 5 * 1024 * 1024;
+  function validateImageFile(file) {
+    if (!file) throw new Error('Selecciona una imagen válida.');
+    if (!ALLOWED_IMG_TYPES.has(file.type)) {
+      throw new Error('Formato no permitido. Usa únicamente imágenes JPG, PNG o WebP (no SVG ni otros archivos).');
+    }
+    if (file.size > MAX_IMG_BYTES) {
+      throw new Error('La imagen excede el límite máximo de 5 MB.');
+    }
+  }
+
+  const submitCooldowns = {};
+  function checkClientCooldown(key, ms = 4000) {
+    const now = Date.now();
+    if (submitCooldowns[key] && now - submitCooldowns[key] < ms) {
+      return false;
+    }
+    submitCooldowns[key] = now;
+    return true;
+  }
+
   function fmtNum(val, decimals = 2) {
     return Number(val || 0).toLocaleString('es-VE', {
       minimumFractionDigits: decimals,
@@ -1456,13 +1491,13 @@
         desc: item.category + ' · ' + item.year + (imgs.length > 1 ? ' · Imagen ' + (current + 1) + ' de ' + imgs.length : ''),
         size: 'lg',
         bodyHtml: `
-          <img class="port-lightbox-img" src="${esc(imgs[current])}" alt="${esc(item.title)}" />
+          <img class="port-lightbox-img" src="${esc(safeUrl(imgs[current], true))}" alt="${esc(item.title)}" />
           ${imgs.length > 1 ? `
             <div style="display:flex;justify-content:center;gap:10px;margin-top:14px;flex-wrap:wrap;">
-              ${imgs.map((u, i) => `<button type="button" class="port-thumb ${i === current ? 'active' : ''}" data-lb-idx="${i}" aria-label="Ver imagen ${i + 1}"><img src="${esc(u)}" alt="" /></button>`).join('')}
+              ${imgs.map((u, i) => `<button type="button" class="port-thumb ${i === current ? 'active' : ''}" data-lb-idx="${i}" aria-label="Ver imagen ${i + 1}"><img src="${esc(safeUrl(u, true))}" alt="" /></button>`).join('')}
             </div>` : ''}`,
         footHtml: `
-          ${item.project_url ? `<a class="btn btn-primary btn-sm" href="${esc(item.project_url)}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}
+          ${safeUrl(item.project_url) ? `<a class="btn btn-primary btn-sm" href="${esc(safeUrl(item.project_url))}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}
           <button type="button" class="btn btn-outline btn-sm" id="lbCloseBtn">Cerrar</button>`,
       });
       document.getElementById('lbCloseBtn').onclick = closeModal;
@@ -1489,16 +1524,16 @@
               const activeUrl = imgs[activeIdx] || '';
               return `
                 <article class="project-card reveal">
-                  ${activeUrl ? `
+                  ${safeUrl(activeUrl, true) ? `
                     <div class="port-stage" data-open-lightbox="${esc(item.id)}" data-lb-start="${activeIdx}">
-                      <img class="port-stage-blur" src="${esc(activeUrl)}" alt="" aria-hidden="true" />
-                      <img class="port-stage-main" src="${esc(activeUrl)}" alt="${esc(item.title)}" loading="lazy" />
+                      <img class="port-stage-blur" src="${esc(safeUrl(activeUrl, true))}" alt="" aria-hidden="true" />
+                      <img class="port-stage-main" src="${esc(safeUrl(activeUrl, true))}" alt="${esc(item.title)}" loading="lazy" />
                     </div>` : ''}
                   ${imgs.length > 1 ? `
                     <div class="port-thumbs">
                       ${imgs.map((u, i) => `
                         <button type="button" class="port-thumb ${i === activeIdx ? 'active' : ''}" data-port-thumb="${esc(item.id)}" data-img-idx="${i}" aria-label="Ver captura ${i + 1}">
-                          <img src="${esc(u)}" alt="" loading="lazy" />
+                          <img src="${esc(safeUrl(u, true))}" alt="" loading="lazy" />
                         </button>`).join('')}
                     </div>` : ''}
                   <div class="project-body">
@@ -1512,7 +1547,7 @@
                     <p>${esc(item.summary)}</p>
                     ${(item.specs || []).length ? `<ul class="check-list" style="margin-top:14px;margin-bottom:12px;">${item.specs.map((sp) => `<li>${esc(sp)}</li>`).join('')}</ul>` : ''}
                     <div style="margin-top:auto;display:flex;flex-wrap:wrap;gap:8px;padding-top:10px;">
-                      ${item.project_url ? `<a class="btn btn-primary btn-sm" href="${esc(item.project_url)}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}
+                      ${safeUrl(item.project_url) ? `<a class="btn btn-primary btn-sm" href="${esc(safeUrl(item.project_url))}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}
                       <button type="button" class="btn btn-outline btn-sm" data-nav="contacto">Solicitar algo similar</button>
                     </div>
                   </div>
@@ -1878,7 +1913,7 @@
 
                 <div class="field">
                   <label for="bpFile">Captura del comprobante *</label>
-                  <input id="bpFile" name="receipt" type="file" accept="image/*" required class="input" style="padding:8px;" />
+                  <input id="bpFile" name="receipt" type="file" accept="image/jpeg,image/png,image/webp" required class="input" style="padding:8px;" />
                   <img id="bpPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
                 </div>
 
@@ -2009,6 +2044,10 @@
         errBox.innerHTML = '<div class="alert alert-warn">Sube la captura del comprobante antes de enviar.</div>';
         return;
       }
+      if (!checkClientCooldown('bp_submit', 5000)) {
+        errBox.innerHTML = '<div class="alert alert-warn">Espera unos segundos antes de enviar otro reporte.</div>';
+        return;
+      }
       const fd = new FormData(form);
       const oid = fd.get('order_id') ? Number(fd.get('order_id')) : null;
       const ord = oid ? state.clientOrders.find((x) => x.id === oid) : null;
@@ -2058,11 +2097,17 @@
   // Image compression helper for Pago Móvil proof receipts
   function compressReceiptImage(file) {
     return new Promise((resolve, reject) => {
+      try {
+        validateImageFile(file);
+      } catch (err) {
+        reject(err);
+        return;
+      }
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('No se pudo leer la imagen del comprobante.'));
       reader.onload = () => {
         const img = new Image();
-        img.onerror = () => resolve(String(reader.result));
+        img.onerror = () => reject(new Error('El archivo no es una imagen válida (solo JPG, PNG o WebP).'));
         img.onload = () => {
           const maxSide = 960;
           let w = img.width || 800;
@@ -2199,7 +2244,7 @@
           </div>
           <div class="field">
             <label for="prFile">Comprobante (captura de pantalla) *</label>
-            <input id="prFile" name="receipt" type="file" accept="image/*" required class="input" style="padding:8px;" />
+            <input id="prFile" name="receipt" type="file" accept="image/jpeg,image/png,image/webp" required class="input" style="padding:8px;" />
             <img id="prPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
           </div>
           <div class="field">
@@ -2237,6 +2282,10 @@
       }
       if (!receiptDataUrl) {
         errBox.innerHTML = '<div class="alert alert-warn">Sube la captura del comprobante antes de enviar.</div>';
+        return;
+      }
+      if (!checkClientCooldown('pr_submit', 5000)) {
+        errBox.innerHTML = '<div class="alert alert-warn">Espera unos segundos antes de enviar otro comprobante.</div>';
         return;
       }
       const fd = new FormData(e.target);
@@ -2573,7 +2622,7 @@
                 <p style="font-size:0.8rem;color:var(--muted);margin-bottom:10px;">
                   Sube una foto en tu oficina o espacio de trabajo para prevenir cuentas duplicadas. Revisión manual en hasta 24 h hábiles.
                 </p>
-                <input type="file" id="hSelfieInput" accept="image/*" />
+                <input type="file" id="hSelfieInput" accept="image/jpeg,image/png,image/webp" />
                 <img id="hSelfiePreview" class="upload-preview hidden" alt="Vista previa de validación" />
                 <p style="font-size:0.75rem;color:var(--text-strong);margin-top:10px;line-height:1.45;">
                   <strong>Privacidad y retención:</strong> tu foto se usa solo para validar esta solicitud y se elimina tras aprobar la activación o en un máximo de 90 días a tu solicitud.
@@ -2609,7 +2658,7 @@
                   </div>
                   <div class="field">
                     <label for="hReceiptInput">Captura del comprobante (opcional)</label>
-                    <input id="hReceiptInput" type="file" accept="image/*" class="input" style="padding:8px;" />
+                    <input id="hReceiptInput" type="file" accept="image/jpeg,image/png,image/webp" class="input" style="padding:8px;" />
                   </div>
                 </div>
                 <img id="hReceiptPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
@@ -2653,12 +2702,22 @@
       let selfieFile = null;
       if (selfieInput) {
         selfieInput.onchange = () => {
-          selfieFile = selfieInput.files && selfieInput.files[0] ? selfieInput.files[0] : null;
+          const picked = selfieInput.files && selfieInput.files[0] ? selfieInput.files[0] : null;
           const prev = document.getElementById('hSelfiePreview');
-          if (selfieFile && prev) {
-            const reader = new FileReader();
-            reader.onload = () => { prev.src = String(reader.result); prev.classList.remove('hidden'); };
-            reader.readAsDataURL(selfieFile);
+          if (!picked) { selfieFile = null; return; }
+          try {
+            validateImageFile(picked);
+            selfieFile = picked;
+            if (prev) {
+              const reader = new FileReader();
+              reader.onload = () => { prev.src = String(reader.result); prev.classList.remove('hidden'); };
+              reader.readAsDataURL(selfieFile);
+            }
+          } catch (err) {
+            selfieFile = null;
+            selfieInput.value = '';
+            const errBox = document.getElementById('hireErr');
+            if (errBox) errBox.innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
           }
         };
       }
@@ -2666,12 +2725,22 @@
       let receiptFile = null;
       if (receiptInput) {
         receiptInput.onchange = () => {
-          receiptFile = receiptInput.files && receiptInput.files[0] ? receiptInput.files[0] : null;
+          const picked = receiptInput.files && receiptInput.files[0] ? receiptInput.files[0] : null;
           const prev = document.getElementById('hReceiptPreview');
-          if (receiptFile && prev) {
-            const reader = new FileReader();
-            reader.onload = () => { prev.src = String(reader.result); prev.classList.remove('hidden'); };
-            reader.readAsDataURL(receiptFile);
+          if (!picked) { receiptFile = null; return; }
+          try {
+            validateImageFile(picked);
+            receiptFile = picked;
+            if (prev) {
+              const reader = new FileReader();
+              reader.onload = () => { prev.src = String(reader.result); prev.classList.remove('hidden'); };
+              reader.readAsDataURL(receiptFile);
+            }
+          } catch (err) {
+            receiptFile = null;
+            receiptInput.value = '';
+            const errBox = document.getElementById('hireErr');
+            if (errBox) errBox.innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
           }
         };
       }
@@ -3041,6 +3110,14 @@
   });
 
   (async function boot() {
+    document.querySelectorAll('.brand-logo-img').forEach((img) => {
+      const showFallback = () => {
+        img.style.display = 'none';
+        if (img.nextElementSibling) img.nextElementSibling.style.display = 'inline-flex';
+      };
+      img.addEventListener('error', showFallback);
+      if (img.complete && img.naturalWidth === 0) showFallback();
+    });
     const isSuspended = await checkSiteSuspensionParam();
     if (isSuspended) return;
     render();
