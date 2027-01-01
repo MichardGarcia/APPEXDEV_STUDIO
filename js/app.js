@@ -42,6 +42,7 @@
     converterUsd: 5,
     plans: DATA.plans.slice(),
     portfolio: DATA.portfolio.slice(),
+    blogPosts: DATA.blogPosts.slice(),
     activePlanSlide: 0,
     faqOpenIdx: 0,
     sessionUser: null,
@@ -206,8 +207,9 @@
         document.body.innerHTML = `
           <div class="appex-lock-backdrop" role="alertdialog" aria-modal="true">
             <div class="appex-lock-card">
-              <div style="font-size:0.82rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#64748b;margin-bottom:10px;">
-                Appex <span class="brand-studio">Studio</span>
+              <div style="display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:0.88rem;font-weight:700;letter-spacing:0.03em;text-transform:uppercase;color:#64748b;margin-bottom:12px;">
+                <img src="assets/images/logo.png?v=20261236" alt="Appex Studio" style="width:28px;height:28px;object-fit:contain;" />
+                <span>Appex <span class="brand-studio">Studio</span></span>
               </div>
               <div class="appex-lock-badge" aria-hidden="true">!</div>
               <h1 style="font-size:1.38rem;color:#0b1a33;margin:0 0 12px;line-height:1.25;">Ups, lo siento. Tu servicio ha sido deshabilitado.</h1>
@@ -290,7 +292,7 @@
     } catch {}
   }
 
-  // Modal helpers
+  // Modal helpers (Level 1 supports bottom-sheet mode via sheet: true)
   const overlay = document.getElementById('modalOverlay');
   const modalBox = document.getElementById('modalBox');
   const modalTitle = document.getElementById('modalTitle');
@@ -298,9 +300,27 @@
   const modalBody = document.getElementById('modalBody');
   const modalFoot = document.getElementById('modalFoot');
 
-  function openModal({ title, desc = '', bodyHtml = '', footHtml = '', size = '' }) {
+  function syncBodyLock() {
+    const anyOpen =
+      (overlay && overlay.classList.contains('open')) ||
+      (overlay2 && overlay2.classList.contains('open')) ||
+      (overlay3 && overlay3.classList.contains('open'));
+    document.body.style.overflow = anyOpen ? 'hidden' : '';
+  }
+
+  function openModal({ title, desc = '', bodyHtml = '', footHtml = '', size = '', sheet = false }) {
     closePopovers();
+    overlay.classList.toggle('sheet-overlay', Boolean(sheet));
     modalBox.className = 'modal-box' + (size ? ' ' + size : '');
+    const oldHandle = modalBox.querySelector('.sheet-handle');
+    if (sheet && !oldHandle) {
+      const h = document.createElement('div');
+      h.className = 'sheet-handle';
+      h.setAttribute('aria-hidden', 'true');
+      modalBox.insertBefore(h, modalBox.firstChild);
+    } else if (!sheet && oldHandle) {
+      oldHandle.remove();
+    }
     modalTitle.textContent = title;
     modalDesc.textContent = desc;
     modalDesc.style.display = desc ? 'block' : 'none';
@@ -313,17 +333,18 @@
       modalFoot.classList.add('hidden');
     }
     overlay.classList.add('open');
-    document.body.style.overflow = 'hidden';
+    syncBodyLock();
   }
 
   function closeModal() {
     overlay.classList.remove('open');
-    if (!overlay2 || !overlay2.classList.contains('open')) {
-      document.body.style.overflow = '';
-    }
+    overlay.classList.remove('sheet-overlay');
+    const oldHandle = modalBox.querySelector('.sheet-handle');
+    if (oldHandle) oldHandle.remove();
+    syncBodyLock();
   }
 
-  // Stacked second modal helpers (sits above Pago Móvil modal)
+  // Stacked second modal helpers (sits above Level 1 with blurred background)
   const overlay2 = document.getElementById('modalOverlay2');
   const modalBox2 = document.getElementById('modalBox2');
   const modalTitle2 = document.getElementById('modalTitle2');
@@ -346,15 +367,51 @@
       modalFoot2.classList.add('hidden');
     }
     overlay2.classList.add('open');
-    document.body.style.overflow = 'hidden';
+    syncBodyLock();
   }
 
   function closeModal2() {
     if (!overlay2) return;
     overlay2.classList.remove('open');
-    if (!overlay.classList.contains('open')) {
-      document.body.style.overflow = '';
+    syncBodyLock();
+  }
+
+  // Stacked third modal helpers (sits above Level 2 with double-blurred background)
+  const overlay3 = document.getElementById('modalOverlay3');
+  const modalBox3 = document.getElementById('modalBox3');
+  const modalTitle3 = document.getElementById('modalTitle3');
+  const modalDesc3 = document.getElementById('modalDesc3');
+  const modalBody3 = document.getElementById('modalBody3');
+  const modalFoot3 = document.getElementById('modalFoot3');
+
+  function openModal3({ title, desc = '', bodyHtml = '', footHtml = '', size = 'sm' }) {
+    if (!overlay3) { openModal2({ title, desc, bodyHtml, footHtml, size }); return; }
+    modalBox3.className = 'modal-box' + (size ? ' ' + size : '');
+    modalTitle3.textContent = title;
+    modalDesc3.textContent = desc;
+    modalDesc3.style.display = desc ? 'block' : 'none';
+    modalBody3.innerHTML = bodyHtml;
+    if (footHtml) {
+      modalFoot3.innerHTML = footHtml;
+      modalFoot3.classList.remove('hidden');
+    } else {
+      modalFoot3.innerHTML = '';
+      modalFoot3.classList.add('hidden');
     }
+    overlay3.classList.add('open');
+    syncBodyLock();
+  }
+
+  function closeModal3() {
+    if (!overlay3) return;
+    overlay3.classList.remove('open');
+    syncBodyLock();
+  }
+
+  function closeAllModals() {
+    closeModal3();
+    closeModal2();
+    closeModal();
   }
 
   document.getElementById('modalClose').addEventListener('click', closeModal);
@@ -367,9 +424,16 @@
       if (e.target === overlay2) closeModal2();
     });
   }
+  if (overlay3) {
+    document.getElementById('modalClose3').addEventListener('click', closeModal3);
+    overlay3.addEventListener('click', (e) => {
+      if (e.target === overlay3) closeModal3();
+    });
+  }
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (overlay2 && overlay2.classList.contains('open')) closeModal2();
+      if (overlay3 && overlay3.classList.contains('open')) closeModal3();
+      else if (overlay2 && overlay2.classList.contains('open')) closeModal2();
       else closeModal();
       closePopovers();
       closeDrawer();
@@ -393,7 +457,7 @@
   drawerBackdrop.addEventListener('click', closeDrawer);
   document.getElementById('drawerHireBtn').addEventListener('click', () => {
     closeDrawer();
-    openHireModal(state.plans[0].id, 'trial');
+    openHireModal((state.plans[0] && state.plans[0].id) || 'entorno-basico', 'trial');
   });
 
   // Notifications & Profile popovers (real client notifications from Supabase!)
@@ -507,10 +571,12 @@
           await supabaseClient.auth.signOut();
           state.sessionUser = null;
           state.clientOrders = [];
+          state.clientPayments = [];
           state.clientNotifs = [];
+          state.knownNotifIds = new Set();
           renderNotifPanel();
           renderProfilePanel();
-          if (state.route === 'contacto' || state.route === 'soporte') render();
+          if (['contacto', 'soporte', 'pagos'].includes(state.route)) render();
         };
       }
     } else {
@@ -577,6 +643,9 @@
     closePopovers();
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (['inicio', 'servicios', 'pagos', 'blog'].includes(next)) {
+      void refreshLiveCatalog();
+    }
   }
 
   function goBackPage() {
@@ -656,8 +725,21 @@
             </div>
             <div class="field">
               <label for="auPass">Contraseña *</label>
-              <input id="auPass" name="password" type="password" minlength="6" class="input" required autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="Mínimo 6 caracteres" />
+              <div class="password-wrap">
+                <input id="auPass" name="password" type="password" minlength="6" class="input" required autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="Mínimo 6 caracteres" />
+                <button type="button" class="pwd-toggle-btn" data-toggle-pwd="auPass" aria-label="Mostrar u ocultar contraseña" aria-pressed="false"></button>
+              </div>
             </div>
+            ${isSignup ? `
+              <div class="field">
+                <label for="auPassConfirm">Confirmar contraseña *</label>
+                <div class="password-wrap">
+                  <input id="auPassConfirm" name="passwordConfirm" type="password" minlength="6" class="input" required autocomplete="new-password" placeholder="Repite tu contraseña" />
+                  <button type="button" class="pwd-toggle-btn" data-toggle-pwd="auPassConfirm" aria-label="Mostrar u ocultar confirmación de contraseña" aria-pressed="false"></button>
+                </div>
+                <span class="pwd-match-hint" id="auPassMatchHint" aria-live="polite"></span>
+              </div>
+            ` : ''}
             <div class="google-pwd-tip">
               <strong>Recuerda guardar tu acceso en Google:</strong> guarda este correo y contraseña en tu cuenta de Google. Si los olvidas, dependerás de que la agencia verifique tus datos de nuevo manualmente para cambiar tu contraseña.
             </div>
@@ -667,6 +749,43 @@
             </button>
           </form>`,
       });
+
+      const eyeOpenSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const eyeOffSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+      document.querySelectorAll('[data-toggle-pwd]').forEach((tBtn) => {
+        tBtn.innerHTML = eyeOpenSvg;
+        tBtn.onclick = () => {
+          const inp = document.getElementById(tBtn.getAttribute('data-toggle-pwd'));
+          if (!inp) return;
+          const show = inp.type === 'password';
+          inp.type = show ? 'text' : 'password';
+          tBtn.innerHTML = show ? eyeOffSvg : eyeOpenSvg;
+          tBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+          tBtn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        };
+      });
+
+      const auPassEl = document.getElementById('auPass');
+      const auPassConfirmEl = document.getElementById('auPassConfirm');
+      const matchHint = document.getElementById('auPassMatchHint');
+      const checkMatch = () => {
+        if (!auPassEl || !auPassConfirmEl || !matchHint) return;
+        const p1 = auPassEl.value;
+        const p2 = auPassConfirmEl.value;
+        if (!p2) { matchHint.textContent = ''; matchHint.className = 'pwd-match-hint'; return; }
+        if (p1 === p2) {
+          matchHint.textContent = 'Las contraseñas coinciden.';
+          matchHint.className = 'pwd-match-hint ok';
+        } else {
+          matchHint.textContent = 'Las contraseñas no coinciden.';
+          matchHint.className = 'pwd-match-hint err';
+        }
+      };
+      if (auPassEl && auPassConfirmEl) {
+        auPassEl.addEventListener('input', checkMatch);
+        auPassConfirmEl.addEventListener('input', checkMatch);
+      }
 
       document.getElementById('authTabLogin').onclick = () => { state.authMode = 'login'; drawAuth(); };
       document.getElementById('authTabSignup').onclick = () => { state.authMode = 'signup'; drawAuth(); };
@@ -687,6 +806,13 @@
 
         try {
           if (isSignup) {
+            const passwordConfirm = String(fd.get('passwordConfirm') || '');
+            if (password !== passwordConfirm) {
+              btn.disabled = false;
+              errBox.innerHTML = '<div class="alert alert-error">Las contraseñas no coinciden. Verifica ambos campos e intenta de nuevo.</div>';
+              if (auPassConfirmEl) auPassConfirmEl.focus();
+              return;
+            }
             const fullName = String(fd.get('fullName') || '').trim();
             const phone = String(fd.get('phone') || '').trim();
             const company = String(fd.get('company') || '').trim();
@@ -722,7 +848,7 @@
             });
             document.getElementById('auOkBtn').onclick = () => {
               closeModal();
-              if (state.route === 'contacto' || state.route === 'soporte') render();
+              if (['contacto', 'soporte', 'pagos'].includes(state.route)) render();
               if (cb) cb();
             };
           } else {
@@ -734,12 +860,25 @@
             const cb = state.pendingAfterAuth;
             state.pendingAfterAuth = null;
             closeModal();
-            if (state.route === 'contacto' || state.route === 'soporte') render();
+            if (['contacto', 'soporte', 'pagos'].includes(state.route)) render();
             if (cb) cb();
             else openMyAccountModal();
           }
         } catch (err) {
-          errBox.innerHTML = `<div class="alert alert-error">${esc(err.message || 'No se pudo completar el acceso.')}</div>`;
+          const rawMsg = String((err && err.message) || '');
+          let friendly = rawMsg || 'No se pudo completar el acceso.';
+          if (/email rate limit exceeded/i.test(rawMsg)) {
+            friendly = 'Se alcanzó el límite temporal de correos de verificación. Intenta nuevamente en unos minutos o contáctanos por WhatsApp para activar tu cuenta.';
+          } else if (/invalid login credentials/i.test(rawMsg)) {
+            friendly = 'Correo o contraseña incorrectos.';
+          } else if (/user already registered/i.test(rawMsg)) {
+            friendly = 'Este correo ya está registrado. Cambia a "Iniciar sesión".';
+          } else if (/email not confirmed/i.test(rawMsg)) {
+            friendly = 'Debes confirmar tu correo antes de iniciar sesión. Revisa tu bandeja o spam.';
+          } else if (/error sending confirmation email/i.test(rawMsg)) {
+            friendly = 'No se pudo enviar el correo de confirmación en este momento. Intenta más tarde o avísanos por WhatsApp para activar tu cuenta.';
+          }
+          errBox.innerHTML = `<div class="alert alert-error">${esc(friendly)}</div>`;
           btn.disabled = false;
         }
       };
@@ -812,7 +951,7 @@
     if (enb) enb.onclick = async () => { await requestBrowserNotifications(); openMyAccountModal(); };
     document.getElementById('accCloseBtn').onclick = closeModal;
     document.getElementById('accSupportBtn').onclick = () => { closeModal(); navigate('soporte'); };
-    document.getElementById('accNewOrderBtn').onclick = () => openHireModal(state.plans[0].id, 'trial');
+    document.getElementById('accNewOrderBtn').onclick = () => openHireModal((state.plans[0] && state.plans[0].id) || 'entorno-basico', 'trial');
   }
 
   let notifPollTimer = null;
@@ -873,7 +1012,99 @@
     };
   }
 
-  // Supabase live sync: exchange rate/Pago Móvil, editable carousel plans, real portfolio & session
+  function normalizePlanRow(row) {
+    return {
+      id: row.plan_key || ('plan-' + row.id),
+      dbId: row.id,
+      name: row.name || 'Plan Appex',
+      slugExample: row.slug_example || 'entorno-digital-tunegocio',
+      tagline: row.tagline || '',
+      monthly_price: Number(row.monthly_price) || 0,
+      project_price: Number(row.project_price) || Number(row.monthly_price) || 0,
+      billing_label: 'Mensual · Renovación cada 30 días',
+      trial_label: row.trial_label || 'Primer mes gratis ($0,00 USD)',
+      slots_label: row.slots_label || '15/15 cupos · Mensual',
+      subadmins: Number(row.subadmins) || 3,
+      storage_quota: row.storage_quota || '5 GB',
+      featured: Boolean(row.featured),
+      ideal_for: row.ideal_for || '',
+      features: String(row.features || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+    };
+  }
+
+  function normalizeBlogRow(row) {
+    const rawContent = row.content || '';
+    const paragraphs = Array.isArray(rawContent)
+      ? rawContent.map((s) => String(s || '').trim()).filter(Boolean)
+      : String(rawContent).split(/\r?\n\s*\r?\n|\r?\n/).map((s) => s.trim()).filter(Boolean);
+    return {
+      id: String(row.slug || row.id),
+      dbId: row.id,
+      category: row.category || 'Sistemas Digitales',
+      date: row.published_date || row.date || '01/01/2027',
+      readTime: row.read_time || row.readTime || '4 min',
+      title: row.title || 'Artículo Appex Studio',
+      excerpt: row.excerpt || '',
+      content: paragraphs,
+    };
+  }
+
+  let catalogSyncInFlight = false;
+  async function refreshLiveCatalog() {
+    if (!supabaseClient || catalogSyncInFlight) return;
+    catalogSyncInFlight = true;
+    try {
+      const [setRes, planRes, blogRes] = await Promise.all([
+        supabaseClient.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+        supabaseClient.from('agency_plans').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabaseClient.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('id', { ascending: false }),
+      ]);
+      let changed = false;
+      if (!setRes.error && setRes.data) {
+        const s = setRes.data;
+        const nextRate = Number(s.usd_to_ves) || DATA.exchangeRates.usdToVes;
+        if (nextRate !== state.rates.usdToVes || s.pm_phone !== state.pagoMovil.phone || s.pm_id_number !== state.pagoMovil.idNumber) {
+          changed = true;
+        }
+        state.rates = {
+          usdToVes: nextRate,
+          eurToUsd: Number(s.eur_to_usd) || DATA.exchangeRates.eurToUsd,
+          referenceDate: s.rate_date || DATA.exchangeRates.referenceDate,
+          note: s.rate_note || DATA.exchangeRates.note,
+        };
+        state.pagoMovil = {
+          bankCode: s.pm_bank_code || DATA.pagoMovil.bankCode,
+          bankName: s.pm_bank_name || DATA.pagoMovil.bankName,
+          phone: s.pm_phone || DATA.pagoMovil.phone,
+          phoneDisplay: s.pm_phone || DATA.pagoMovil.phoneDisplay,
+          idNumber: s.pm_id_number || DATA.pagoMovil.idNumber,
+          idDisplay: s.pm_id_number ? 'V-' + s.pm_id_number : DATA.pagoMovil.idDisplay,
+        };
+      }
+      if (!planRes.error && Array.isArray(planRes.data) && planRes.data.length > 0) {
+        const nextPlans = planRes.data.map(normalizePlanRow);
+        if (JSON.stringify(nextPlans) !== JSON.stringify(state.plans)) {
+          state.plans = nextPlans;
+          if (state.activePlanSlide >= state.plans.length) state.activePlanSlide = 0;
+          changed = true;
+        }
+      }
+      if (!blogRes.error && Array.isArray(blogRes.data)) {
+        const nextBlog = blogRes.data.map(normalizeBlogRow);
+        if (JSON.stringify(nextBlog) !== JSON.stringify(state.blogPosts)) {
+          state.blogPosts = nextBlog;
+          changed = true;
+        }
+      }
+      if (changed && !overlay.classList.contains('open') && !(overlay2 && overlay2.classList.contains('open')) && !(overlay3 && overlay3.classList.contains('open'))) {
+        render();
+      }
+    } catch {} finally {
+      catalogSyncInFlight = false;
+    }
+  }
+
+  // Supabase live sync: exchange rate/Pago Móvil, ALL editable agency_plans (1:1 with admin), real portfolio & session
   async function syncSupabase() {
     if (!supabaseClient) return;
     try {
@@ -885,10 +1116,11 @@
         renderNotifPanel();
       }
 
-      const [setRes, planRes, portRes] = await Promise.all([
+      const [setRes, planRes, portRes, blogRes] = await Promise.all([
         supabaseClient.from('app_settings').select('*').eq('id', 1).maybeSingle(),
-        supabaseClient.from('agency_plans').select('*').order('sort_order', { ascending: true }),
+        supabaseClient.from('agency_plans').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
         supabaseClient.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
+        supabaseClient.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('id', { ascending: false }),
       ]);
 
       let needsRender = false;
@@ -912,32 +1144,19 @@
         needsRender = true;
       }
 
-      if (!planRes.error && Array.isArray(planRes.data)) {
-        const entornoRows = planRes.data.filter((r) => String(r.plan_key || '').startsWith('entorno-'));
-        if (entornoRows.length > 0) {
-          state.plans = entornoRows.map((row) => ({
-            id: row.plan_key,
-            dbId: row.id,
-            name: row.name,
-            slugExample: row.slug_example || 'entorno-digital-tunegocio',
-            tagline: row.tagline || '',
-            monthly_price: Number(row.monthly_price) || 0,
-            project_price: Number(row.project_price) || Number(row.monthly_price) || 0,
-            billing_label: 'Mensual · Renovación cada 30 días',
-            trial_label: row.trial_label || 'Primer mes gratis ($0,00 USD)',
-            slots_label: row.slots_label || '15/15 cupos · Lanzamiento 2027',
-            subadmins: Number(row.subadmins) || 3,
-            storage_quota: row.storage_quota || '5 GB',
-            featured: Boolean(row.featured),
-            ideal_for: row.ideal_for || '',
-            features: String(row.features || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
-          }));
-          needsRender = true;
-        }
+      if (!planRes.error && Array.isArray(planRes.data) && planRes.data.length > 0) {
+        state.plans = planRes.data.map(normalizePlanRow);
+        if (state.activePlanSlide >= state.plans.length) state.activePlanSlide = 0;
+        needsRender = true;
       }
 
       if (!portRes.error && Array.isArray(portRes.data)) {
         state.portfolio = portRes.data.map(normalizePortfolioRow);
+        needsRender = true;
+      }
+
+      if (!blogRes.error && Array.isArray(blogRes.data)) {
+        state.blogPosts = blogRes.data.map(normalizeBlogRow);
         needsRender = true;
       }
 
@@ -956,8 +1175,18 @@
     if (leadErr) throw new Error(leadErr.message || 'No se pudo registrar tu solicitud.');
 
     // Also store in real client_orders (non-fatal if schema_v2.sql not yet executed)
+    let insertedOrderId = null;
     try {
-      await supabaseClient.from('client_orders').insert([orderPayload]);
+      const { data: ordData, error: ordErr } = await supabaseClient.from('client_orders').insert([orderPayload]).select('id').maybeSingle();
+      if (!ordErr && ordData && ordData.id) {
+        insertedOrderId = ordData.id;
+      } else if (ordErr && /validation_image_url|validation_image_deleted|accepted_at|rejection_reason/i.test(ordErr.message || '')) {
+        const fallbackPayload = Object.assign({}, orderPayload);
+        delete fallbackPayload.validation_image_url;
+        delete fallbackPayload.validation_image_deleted;
+        const retry = await supabaseClient.from('client_orders').insert([fallbackPayload]).select('id').maybeSingle();
+        if (!retry.error && retry.data && retry.data.id) insertedOrderId = retry.data.id;
+      }
     } catch {}
 
     // If user is authenticated, ensure client_accounts row exists
@@ -974,7 +1203,7 @@
       } catch {}
     }
 
-    return { savedToCloud: true, ref };
+    return { savedToCloud: true, ref, orderId: insertedOrderId };
   }
 
   // Horizontal Carousel for Entornos Digitales (100% live editable from Admin Dashboard)
@@ -1209,7 +1438,7 @@
         <div class="apple-ribbon">
           <div class="apple-ribbon-inner">
             <span>Entornos Digitales con primer mes gratis ($0,00 USD) · 15/15 cupos abiertos</span>
-            <button type="button" class="apple-ribbon-link" data-hire-plan="${esc(state.plans[0].id)}">Activar ahora ›</button>
+            <button type="button" class="apple-ribbon-link" data-hire-plan="${esc((state.plans[0] && state.plans[0].id) || 'entorno-basico')}">Activar ahora ›</button>
           </div>
         </div>
 
@@ -1225,7 +1454,7 @@
                 Crea tu sistema propio sin aprender a programar: marca personalizable, WhatsApp, blog con SEO, agenda, CRM, notificaciones en vivo y conteo real de renovación en una sola plataforma web.
               </p>
               <div class="hero-ctas hero-anim hero-anim-4">
-                <button type="button" class="btn btn-primary" data-hire-plan="${esc(state.plans[0].id)}">
+                <button type="button" class="btn btn-primary" data-hire-plan="${esc((state.plans[0] && state.plans[0].id) || 'entorno-basico')}">
                   Empezar prueba de 30 días ($0)
                 </button>
                 <button type="button" class="btn btn-outline-light" data-nav="servicios">
@@ -1233,13 +1462,13 @@
                 </button>
               </div>
               <p class="hero-meta hero-anim hero-anim-5" style="margin-top:16px;font-size:0.84rem;">
-                Solicitud en menos de 5 minutos · Validación manual para mes gratis (hasta 24 h hábiles) o activación prioritaria pagando el primer mes.
+                Realiza tu solicitud en menos de 5 minutos.
               </p>
             </div>
 
             <div class="hero-strip hero-anim hero-anim-6">
               <div class="strip-item">
-                <strong class="tabular">Desde $${Number(state.plans[0].monthly_price)}/mes</strong>
+                <strong class="tabular">Desde $${state.plans.length ? Math.min(...state.plans.map((p) => Number(p.monthly_price) || 0)) : 5}/mes</strong>
                 <span>Entornos Digitales · 1er mes gratis</span>
               </div>
               <div class="strip-item">
@@ -1268,10 +1497,9 @@
           <div class="container">
             <div class="section-head reveal" style="margin-bottom:26px;">
               <div>
-                <p class="kicker">Planes Recurrentes</p>
-                <h2 class="section-title">Entornos Digitales</h2>
+                <h2 class="section-title">Planes y Entornos Digitales</h2>
                 <p class="section-lead">
-                  Desliza para comparar planes editables en tiempo real desde nuestro panel. Renovación cada 30 días con primer mes gratis ($0,00 USD).
+                  Desliza para comparar planes y elige el que mas se ajuste a tus necesidades y presupuesto.
                 </p>
               </div>
               <button type="button" class="btn btn-outline" data-nav="servicios">Ver todos los servicios</button>
@@ -1287,29 +1515,27 @@
           <div class="container">
             <div class="section-head reveal" style="margin-bottom:28px;">
               <div>
-                <p class="kicker">Ingeniería y Diseño</p>
                 <h2 class="section-title">Construimos sistemas que se sienten sólidos</h2>
                 <p class="section-lead">Plataformas web rápidas, claras y administrables desde el primer día.</p>
               </div>
             </div>
             <div class="bento-showcase">
               <article class="bento-tile reveal" style="--reveal-delay:0.04s;" data-nav="portafolio">
-                <img class="bento-tile-img" src="${esc(DATA.images.showcase)}" alt="Plataformas web y catálogos" loading="lazy" />
+                <img class="bento-tile-img" src="assets/images/bento-portafolio.jpg?v=20261243" alt="Código y desarrollo web en Appex Studio" loading="lazy" />
                 <div class="bento-tile-scrim"></div>
                 <div class="bento-tile-content">
-                  <p class="kicker">Portafolio real</p>
-                  <h3>Experiencias web con rendimiento real</h3>
-                  <p>Explora sitios Web Pro, sistemas digitales, tiendas exprés y arquitectura cloud entregada por Appex.</p>
+                  <p class="kicker">Portafolio</p>
+                  <h3>Experiencias en desarrollo web y Sistemas</h3>
+                  <p>Explora sitios web, sistemas digitales desarrollados por Appex developer Studio.</p>
                   <button type="button" class="apple-link-cta" data-nav="portafolio">Explorar portafolio ›</button>
                 </div>
               </article>
               <article class="bento-tile reveal" style="--reveal-delay:0.12s;" data-nav="servicios">
-                <img class="bento-tile-img" src="${esc(DATA.images.systems)}" alt="Software a medida y paneles administrativos" loading="lazy" />
+                <img class="bento-tile-img" src="assets/images/bento-catalogo.jpg?v=20261243" alt="Catálogo de servicios web multidispositivo" loading="lazy" />
                 <div class="bento-tile-scrim"></div>
                 <div class="bento-tile-content">
-                  <p class="kicker">Control total</p>
-                  <h3>Panel administrativo, cobros y avisos en vivo</h3>
-                  <p>Gestiona clientes registrados, notificaciones, estados de desarrollo, fechas de corte y acceso web desde un solo lugar.</p>
+                  <h3>Explora Nuestro Catalogo de Servicios.</h3>
+                  <p>Ofrecemos un catalogo bastante accesible para aquellos negocios, emprendimientos y empresas que desean obtener su espacio digital y no saben como iniciar.</p>
                   <button type="button" class="apple-link-cta" data-nav="servicios">Ver catálogo de servicios ›</button>
                 </div>
               </article>
@@ -1354,10 +1580,9 @@
           <div class="container">
             <div class="section-head reveal">
               <div>
-                <p class="kicker">Alta de Entornos Digitales</p>
                 <h2 class="section-title">Tu entorno activo en 4 pasos claros</h2>
                 <p class="section-lead">
-                  Llenas tus datos en menos de 5 minutos, validas por foto (mes gratis con revisión en hasta 24 h hábiles) o eliges pago inmediato, y personalizamos tu plataforma contigo.
+                  Llenas tus datos en menos de 5 minutos, Desarrollamos y personalizamos tu plataforma contigo.
                 </p>
               </div>
             </div>
@@ -1428,10 +1653,9 @@
           <img class="bg-band-img" src="${esc(DATA.images.vision)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container">
-            <p class="kicker">Planes y Servicios</p>
-            <h1>Entornos Digitales y desarrollo a medida</h1>
+            <h1>Planes y servicios</h1>
             <p class="lead">
-              Desliza por nuestros planes recurrentes con primer mes gratis ($0,00 USD) o contrata un proyecto puntual de desarrollo web, software o modernización.
+              Desliza para conocer nuestros planes de servicios con primer mes gratis ($0,00 USD) o contrata un proyecto de desarrollo web, software o modernización.
             </p>
           </div>
         </section>
@@ -1440,9 +1664,9 @@
           <div class="container">
             <div class="section-head" style="margin-bottom:26px;">
               <div>
-                <p class="kicker">Suscripción mensual · 30 días</p>
+                <p class="kicker">Planes de Suscripción Mensual</p>
                 <h2 class="section-title">Entornos Digitales</h2>
-                <p class="section-lead">Los precios, cupos y descripciones de este carrusel se sincronizan en tiempo real con nuestro panel.</p>
+                <p class="section-lead"> Elige tu Plan y Empieza Hoy, todos nuestros planes cuentan con servicio tecnico y Soporte</p>
               </div>
             </div>
             ${renderPlansCarousel('svcPlansTrack')}
@@ -1453,9 +1677,9 @@
           <div class="container">
             <div class="section-head">
               <div>
-                <p class="kicker">Catálogo por proyecto · 10/10 cupos mensuales</p>
+                <p class="kicker">Catálogo por proyectos</p>
                 <h2 class="section-title">Servicios de desarrollo y modernización</h2>
-                <p class="section-lead">Presupuestos transparentes con primer vistazo gratuito antes de cerrar el proyecto.</p>
+                <p class="section-lead">Tu eres el dueño de tu web. No dependes de pagos mensuales ni nada, eres tu y tu web.</p>
               </div>
             </div>
             ${renderProjectServicesGrid()}
@@ -1569,10 +1793,10 @@
           <img class="bg-band-img" src="${esc(DATA.images.cloud)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container">
-            <p class="kicker">Portafolio real · Appex Studio</p>
+            <p class="kicker">Portafolio de proyectos desarrollados por Appex Studio</p>
             <h1>Plataformas web y sistemas construidos</h1>
             <p class="lead">
-              Proyectos reales publicados desde nuestro panel administrativo, con galería multi-imagen adaptada a cualquier tamaño y enlace directo a cada web.
+              Conoce nuestros proyectos mas destacados.
             </p>
           </div>
         </section>
@@ -1606,8 +1830,9 @@
 
         <section class="section">
           <div class="container">
-            <div class="grid-3">
-              ${DATA.blogPosts
+            ${state.blogPosts.length
+              ? `<div class="grid-3">
+              ${state.blogPosts
                 .map(
                   (post) => `
                 <article class="card blog-card">
@@ -1626,7 +1851,11 @@
                 </article>`,
                 )
                 .join('')}
-            </div>
+            </div>`
+              : `<div class="card" style="text-align:center;padding:42px 24px;">
+                  <h3 style="color:var(--navy);margin-bottom:8px;">Próximamente nuevos artículos</h3>
+                  <p class="muted-text" style="font-size:0.92rem;">Estamos preparando nuevas guías sobre sistemas digitales y desarrollo web.</p>
+                </div>`}
           </div>
         </section>
       </div>`;
@@ -1642,7 +1871,7 @@
             <p class="kicker">Contacto Directo</p>
             <h1>Empecemos tu proyecto o resuelve tus dudas</h1>
             <p class="lead">
-              Escríbenos para activar un Entorno Digital o cotizar tu sitio Web Pro, Tienda Exprés, software a medida o modernización.
+              Escríbenos para activar un Entorno Digital o cotizar tu sitio Web, Tienda Exprés, software a medida o modernización.
             </p>
           </div>
         </section>
@@ -1658,21 +1887,21 @@
                 <p style="font-size:0.88rem;color:var(--muted);margin-bottom:18px;">Respondemos en menos de 24 h hábiles. Sesión activa: <strong>${esc(state.sessionUser.email || '')}</strong></p>
                 <div class="form-grid">
                   <div class="field">
-                    <label for="cName">Nombre completo *</label>
+                    <label for="cName">Nombre completo </label>
                     <input id="cName" name="name" class="input" required placeholder="Tu nombre" />
                   </div>
                   <div class="field">
-                    <label for="cPhone">Teléfono (+58) *</label>
+                    <label for="cPhone">Teléfono (+58) </label>
                     <input id="cPhone" name="phone" class="input" required placeholder="+58 412-000-0000" />
                   </div>
                   <div class="field full">
-                    <label for="cEmail">Correo electrónico *</label>
+                    <label for="cEmail">Correo electrónico </label>
                     <input id="cEmail" name="email" type="email" class="input" required value="${esc(state.sessionUser.email || '')}" placeholder="tu@correo.com" />
                   </div>
                   <div class="field full">
                     <label for="cTopic">¿Qué necesitas?</label>
                     <select id="cTopic" name="topic" class="select">
-                      <option value="Entorno Digital">Entorno Digital ($5 / $15 / $45 al mes)</option>
+                      <option value="Entorno Digital">Entorno Digital (${esc(state.plans.slice(0, 4).map((p) => '$' + Number(p.monthly_price)).join(' / '))} al mes)</option>
                       <option value="Web Pro">Web Pro ($350 – $750 USD)</option>
                       <option value="Tienda Exprés">Tienda Exprés ($650 – $1.800 USD)</option>
                       <option value="Software a Medida">Software a Medida ($500 – $2.500 USD)</option>
@@ -1680,7 +1909,7 @@
                     </select>
                   </div>
                   <div class="field full">
-                    <label for="cDetails">Cuéntanos brevemente tu caso *</label>
+                    <label for="cDetails">Cuéntanos brevemente tu caso </label>
                     <textarea id="cDetails" name="details" class="textarea" required placeholder="¿Qué plataforma o sistema digital necesitas construir?"></textarea>
                   </div>
                 </div>
@@ -1823,39 +2052,50 @@
       </div>`;
   }
 
-  // Dedicated Pagos y Saldo tab (#/pagos)
-  function viewPagos() {
-    if (!state.sessionUser) {
-      return `
-        <div class="view-enter">
-          <section class="page-hero bg-band hero-on-photo" style="padding:68px 0 50px;">
-            <img class="bg-band-img" src="${esc(DATA.images.process)}" alt="" aria-hidden="true" />
-            <div class="bg-band-scrim scrim-hero-dark"></div>
-            <div class="container">
-              <p class="kicker">Pagos y Recarga de Saldo</p>
-              <h1>Renueva tu servicio o aumenta tu saldo</h1>
-              <p class="lead">Paga uno o varios meses por adelantado con Pago Móvil; cada pago adicional suma automáticamente más días a tu servicio.</p>
-            </div>
-          </section>
-          <section class="section">
-            <div class="container" style="max-width:600px;">
-              <div class="card-glass auth-gate-card">
-                <div class="appex-lock-badge" style="margin:0 auto 4px;" aria-hidden="true">$</div>
-                <h2 style="font-size:1.35rem;color:var(--text-strong);">Inicia sesión para realizar pagos</h2>
-                <p style="font-size:0.92rem;color:var(--muted);line-height:1.58;">Accede a tu cuenta para consultar tu saldo a favor, tus días restantes y reportar tus pagos de forma segura.</p>
-                <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
-                  <button type="button" class="btn btn-primary" id="pagosLoginGateBtn">Iniciar sesión</button>
-                  <button type="button" class="btn btn-outline" id="pagosSignupGateBtn">Crear cuenta gratis</button>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>`;
-    }
+  // Bancos venezolanos para reporte de Pago Móvil
+  const VE_BANKS = [
+    '0102 — Banco de Venezuela',
+    '0134 — Banesco',
+    '0105 — Mercantil',
+    '0108 — BBVA Provincial',
+    '0172 — Bancamiga',
+    '0174 — Banplus',
+    '0191 — Banco Nacional de Crédito (BNC)',
+    '0175 — Banco Digital de los Trabajadores (Bicentenario)',
+    '0163 — Banco del Tesoro',
+    '0114 — Bancaribe',
+    '0115 — Banco Exterior',
+    '0128 — Banco Caroní',
+    '0151 — BFC Banco Fondo Común',
+    '0156 — 100% Banco',
+    '0157 — DelSur',
+    '0169 — Mi Banco',
+    '0171 — Banco Activo',
+    'Otro banco',
+  ];
 
-    const totalBalance = state.clientOrders.reduce((s, o) => s + Number(o.balance_usd || 0), 0);
-    const defaultOrder = state.clientOrders[0] || null;
-    const baseUsd = defaultOrder && Number(defaultOrder.amount_usd || 0) > 0 ? Number(defaultOrder.amount_usd) : 5;
+  // Dedicated Pagos y Saldo tab (#/pagos) — clean centered CTA + 3-step blurred sheet flow
+  function viewPagos() {
+    const totalBalance = state.sessionUser
+      ? state.clientOrders.reduce((s, o) => s + Number(o.balance_usd || 0), 0)
+      : 0;
+
+    const historyHtml = state.sessionUser && state.clientPayments.length
+      ? `<div class="card">
+          <h3 style="font-size:1.05rem;margin-bottom:10px;">Tus pagos reportados</h3>
+          ${state.clientPayments.map((p) => `
+            <div style="display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--border);font-size:0.86rem;">
+              <div>
+                <strong style="color:var(--text-strong);">${esc(p.service_name || 'Recarga')}</strong>
+                <div class="muted-text tabular" style="font-size:0.76rem;">Ref. ${esc(p.payment_ref)} · ${esc(fmtDate(p.created_at))}${p.days_credited ? ' · +' + p.days_credited + 'd' : ''}</div>
+              </div>
+              <div style="text-align:right;" class="tabular">
+                <strong>$${fmtNum(p.amount_usd)}</strong>
+                <div style="font-size:0.75rem;font-weight:700;color:${p.status === 'Verificado' ? '#15803d' : p.status === 'Rechazado' ? '#b91c1c' : '#1d4ed8'};">${esc(p.status === 'Pendiente' ? 'Validando' : p.status)}</div>
+              </div>
+            </div>`).join('')}
+        </div>`
+      : '';
 
     return `
       <div class="view-enter">
@@ -1863,235 +2103,239 @@
           <img class="bg-band-img" src="${esc(DATA.images.process)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container">
-            <p class="kicker">Pagos y Saldo · ${esc(state.sessionUser.email || '')}</p>
-            <h1>Realizar pago o recargar saldo</h1>
-            <p class="lead">Si realizas doble pago o pagas varios meses juntos, nuestro sistema suma automáticamente los días adicionales a tu fecha de vencimiento.</p>
+            <p class="kicker">Pagos y Saldo${state.sessionUser ? ' · ' + esc(state.sessionUser.email || '') : ''}</p>
+            <h1>Sección de pagos y recargas de planes.</h1>
+            <p class="lead">Toca el botón de abajo para elegir tu servicio, los meses a cubrir y realizar tu pago.</p>
           </div>
         </section>
 
         <section class="section">
           <div class="container">
-            <div class="grid-2" style="align-items:start;">
-              <form id="balancePayForm" class="card-glass" style="display:flex;flex-direction:column;gap:14px;">
-                <h2 style="font-size:1.3rem;">Reportar pago / Aumentar saldo</h2>
-                <div class="field">
-                  <label for="bpOrder">Servicio a pagar o recargar *</label>
-                  <select id="bpOrder" name="order_id" class="select">
-                    ${state.clientOrders.length
-                      ? state.clientOrders.map((o) => {
-                          const price = Number(o.amount_usd || 0) > 0 ? Number(o.amount_usd) : 5;
-                          return `<option value="${o.id}" data-price="${price}">${esc(o.service_name)}${o.company ? ' (' + esc(o.company) + ')' : ''} · $${price}/mes${Number(o.balance_usd || 0) > 0 ? ' · Saldo: $' + Number(o.balance_usd).toFixed(2) : ''}</option>`;
-                        }).join('')
-                      : `<option value="" data-price="5">Recarga general / Nuevo saldo (sin servicio vinculado)</option>`}
-                  </select>
+            <div class="pagos-center-wrap">
+              <div class="pagos-hero-card">
+                ${state.sessionUser
+                  ? `<div class="pagos-balance-pill tabular">Saldo a favor acumulado: <strong>$${fmtNum(totalBalance)} USD</strong></div>`
+                  : `<div class="pagos-balance-pill">Pago Móvil · Banco de Venezuela (0102)</div>`}
+                <h2 style="font-size:1.55rem;color:var(--navy);margin-top:4px;">¿Listo para pagar o renovar?</h2>
+                <p style="font-size:0.94rem;color:var(--muted);max-width:460px;line-height:1.58;">
+                  Selecciona tu servicio contratado, indica cuántos meses deseas cubrir y completa tu reporte de Pago y listo.
+                </p>
+                <button type="button" class="btn btn-primary pagos-main-cta" id="openPayFlowBtn">
+                  Realizar pago
+                </button>
+                <div class="pagos-meta-strip tabular">
+                  <span>Tasa guía actual: <strong>Bs. ${fmtNum(state.rates.usdToVes)}</strong></span>
+                  <span>·</span>
+                  <span>Ref. ${esc(state.rates.referenceDate || '')}</span>
                 </div>
-
-                <div>
-                  <span style="display:block;font-size:0.84rem;font-weight:600;color:var(--text-strong);margin-bottom:8px;">Elige cuántos meses deseas cubrir o monto libre:</span>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <button type="button" class="btn btn-outline btn-sm" data-bp-mult="1">1 mes (+30 días)</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-bp-mult="2">2 meses (+60 días)</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-bp-mult="3">3 meses (+90 días)</button>
-                  </div>
-                </div>
-
-                <div class="form-grid">
-                  <div class="field">
-                    <label for="bpAmount">Monto a pagar (USD) *</label>
-                    <input id="bpAmount" name="amount_usd" type="number" step="0.01" min="1" required class="input tabular" value="${baseUsd.toFixed(2)}" />
-                  </div>
-                  <div class="field">
-                    <label>Equivalente en Bolívares</label>
-                    <div id="bpVesDisplay" class="input tabular" style="display:flex;align-items:center;font-weight:700;color:var(--blue);background:var(--surface-2);">Bs. ${fmtNum(usdToVes(baseUsd))}</div>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label for="bpRef">Número de referencia Pago Móvil *</label>
-                  <input id="bpRef" name="payment_ref" class="input tabular" required placeholder="Ej. 00458912" />
-                </div>
-
-                <div class="field">
-                  <label for="bpFile">Captura del comprobante *</label>
-                  <input id="bpFile" name="receipt" type="file" accept="image/jpeg,image/png,image/webp" required class="input" style="padding:8px;" />
-                  <img id="bpPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
-                </div>
-
-                <div class="field">
-                  <label for="bpNotes">Notas (opcional)</label>
-                  <textarea id="bpNotes" name="notes" class="textarea" rows="2" placeholder="Ej. Doble pago por 2 meses de servicio"></textarea>
-                </div>
-
-                <div id="bpErr"></div>
-                <button type="submit" class="btn btn-primary btn-full" id="bpSubmitBtn">Enviar pago para verificación</button>
-              </form>
-
-              <div style="display:flex;flex-direction:column;gap:20px;">
-                <div class="card">
-                  <span style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Tu saldo a favor acumulado</span>
-                  <div class="tabular" style="font-size:2rem;font-weight:700;color:var(--blue);margin:4px 0 8px;">$${fmtNum(totalBalance)} USD</div>
-                  <p style="font-size:0.85rem;color:var(--muted);line-height:1.5;">
-                    Los excedentes pagados se acreditan automáticamente como saldo a favor y los pagos dobles/triples extienden tu vencimiento por cada mes cubierto.
-                  </p>
-                </div>
-
-                <div class="pago-box">
-                  <h3 style="font-size:1.05rem;margin-bottom:8px;">Datos oficiales de Pago Móvil</h3>
-                  <div class="pago-row"><span>Banco</span><strong>${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</strong></div>
-                  <div class="pago-row">
-                    <span>Teléfono</span>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <strong class="tabular">${esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone)}</strong>
-                      <button type="button" class="copy-mini" data-copy-bp="${esc(state.pagoMovil.phone)}">Copiar</button>
-                    </div>
-                  </div>
-                  <div class="pago-row">
-                    <span>Cédula / Doc.</span>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <strong class="tabular">${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</strong>
-                      <button type="button" class="copy-mini" data-copy-bp="${esc(state.pagoMovil.idNumber)}">Copiar</button>
-                    </div>
-                  </div>
-                  <div class="pago-row"><span>Tasa guía actual</span><strong class="tabular">Bs. ${fmtNum(state.rates.usdToVes)}</strong></div>
-                </div>
-
-                <div class="card">
-                  <h3 style="font-size:1.05rem;margin-bottom:10px;">Tus pagos reportados</h3>
-                  ${state.clientPayments.length
-                    ? state.clientPayments.map((p) => `
-                      <div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);font-size:0.84rem;">
-                        <div>
-                          <strong style="color:var(--text-strong);">${esc(p.service_name || 'Recarga')}</strong>
-                          <div class="muted-text tabular" style="font-size:0.76rem;">Ref. ${esc(p.payment_ref)} · ${esc(fmtDate(p.created_at))}${p.days_credited ? ' · +' + p.days_credited + 'd' : ''}</div>
-                        </div>
-                        <div style="text-align:right;" class="tabular">
-                          <strong>$${fmtNum(p.amount_usd)}</strong>
-                          <div style="font-size:0.74rem;font-weight:600;color:${p.status === 'Verificado' ? '#15803d' : p.status === 'Rechazado' ? '#b91c1c' : '#1d4ed8'};">${esc(p.status)}</div>
-                        </div>
-                      </div>`).join('')
-                    : `<p style="font-size:0.85rem;color:var(--muted);">Aún no tienes pagos reportados.</p>`}
-                </div>
+                ${!state.sessionUser ? `
+                  <div style="margin-top:4px;font-size:0.82rem;color:var(--muted);">
+                    ¿No has iniciado sesión? <button type="button" class="inline-link" id="pagosLoginGateBtn">Iniciar sesión</button> · <button type="button" class="inline-link" id="pagosSignupGateBtn">Crear cuenta gratis</button>
+                  </div>` : ''}
               </div>
+              ${historyHtml}
             </div>
           </div>
         </section>
       </div>`;
   }
 
+  function normKey(val) {
+    return String(val || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  // Resolves the REAL monthly/base price of a contracted order using live agency_plans first,
+  // then stored order amount_usd, then DATA.projectServices basePrice (never blindly falling back to $5).
+  function resolveOrderMonthlyPrice(order) {
+    if (!order) return 0;
+    const planKey = normKey(order.plan_key);
+    const svcName = normKey(order.service_name);
+    const livePlans = state.plans.length ? state.plans : DATA.plans;
+
+    // 1. Exact match by plan_key or service_name against live agency_plans
+    let matched = livePlans.find((p) => {
+      const pId = normKey(p.id);
+      const pName = normKey(p.name);
+      return (planKey && (pId === planKey || pName === planKey)) || (svcName && (pName === svcName || pId === svcName));
+    });
+
+    // 2. Secondary partial match (longest plan name first so "Entorno Profesional" beats "Pro")
+    if (!matched && svcName) {
+      const sorted = livePlans.slice().sort((a, b) => normKey(b.name).length - normKey(a.name).length);
+      matched = sorted.find((p) => {
+        const pName = normKey(p.name);
+        return pName.length >= 4 && (svcName.includes(pName) || pName.includes(svcName));
+      });
+    }
+
+    if (matched && Number(matched.monthly_price) > 0) {
+      return Number(matched.monthly_price);
+    }
+
+    // 3. Stored amount on the order (for custom/project services like Web Pro, Tienda Exprés, etc.)
+    const stored = Number(order.amount_usd || 0);
+    if (stored > 0) return stored;
+
+    // 4. Fallback against known projectServices basePrice (e.g., orders created via Contacto form)
+    const projServices = Array.isArray(DATA.projectServices) ? DATA.projectServices : [];
+    const projMatch = projServices.find((ps) => {
+      const psId = normKey(ps.id);
+      const psName = normKey(ps.name);
+      return (planKey && (psId === planKey || psName === planKey)) || (svcName && (svcName === psName || svcName.includes(psName) || psName.includes(svcName)));
+    });
+    if (projMatch && Number(projMatch.basePrice) > 0) {
+      return Number(projMatch.basePrice);
+    }
+
+    return 5;
+  }
+
+  function buildPaymentServiceOptions() {
+    if (!state.clientOrders.length) return [];
+    return state.clientOrders.map((o) => {
+      const price = resolveOrderMonthlyPrice(o);
+      return {
+        value: 'order:' + o.id,
+        orderId: o.id,
+        serviceName: o.service_name || 'Servicio Appex',
+        siteSlug: o.site_slug || '',
+        clientName: o.client_name || '',
+        label: `${o.service_name || 'Servicio contratado'}${o.company ? ' (' + o.company + ')' : ''} · $${fmtNum(price)}/mes`,
+        price,
+      };
+    });
+  }
+
+  // STEP 1 (Bottom sheet): Choose ONLY client's contracted service, months, USD & Bs.
+  function openPaymentSheetModal(preselectedOrder = null) {
+    if (!requireAuthForAction('realizar un pago', () => openPaymentSheetModal(preselectedOrder))) return;
+    const options = buildPaymentServiceOptions();
+    if (!options.length) {
+      openModal({
+        title: 'Realizar pago',
+        desc: 'Solo aparecen los servicios contratados en tu cuenta.',
+        sheet: true,
+        bodyHtml: `
+          <div style="display:flex;flex-direction:column;gap:16px;text-align:center;padding:8px 0;">
+            <div class="alert alert-info" style="text-align:left;">
+              Aún no tienes servicios contratados en tu cuenta. Cuando solicites y activemos tu entorno digital o proyecto, aparecerá aquí listo para pagar.
+            </div>
+            <button type="button" class="btn btn-primary btn-full" id="psGoServicesBtn" style="padding:13px 18px;">
+              Ver servicios y planes
+            </button>
+            <button type="button" class="btn btn-outline btn-full" id="psCloseEmptyBtn">
+              Cerrar
+            </button>
+          </div>`,
+      });
+      document.getElementById('psGoServicesBtn').onclick = () => {
+        closeModal();
+        navigate('servicios');
+      };
+      document.getElementById('psCloseEmptyBtn').onclick = closeModal;
+      return;
+    }
+    const initialOpt = preselectedOrder
+      ? (options.find((x) => x.orderId === preselectedOrder.id) || options[0])
+      : options[0];
+    let selectedMonths = 1;
+
+    openModal({
+      title: 'Realizar pago',
+      desc: 'Elige tu servicio y cuántos meses deseas cubrir.',
+      sheet: true,
+      bodyHtml: `
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="field">
+            <label for="psService">Servicio a pagar </label>
+            <select id="psService" class="select">
+              ${options.map((o) => `<option value="${esc(o.value)}" ${o.value === initialOpt.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+            </select>
+          </div>
+
+          <div>
+            <span style="display:block;font-size:0.84rem;font-weight:600;color:var(--text-strong);margin-bottom:8px;">¿Cuántos meses vas a cubrir?</span>
+            <div class="pagos-months-grid">
+              <button type="button" class="pagos-month-btn active" data-ps-months="1">1 mes<br/><small style="font-weight:400;opacity:0.85;">30 días</small></button>
+              <button type="button" class="pagos-month-btn" data-ps-months="2">2 meses<br/><small style="font-weight:400;opacity:0.85;">60 días</small></button>
+              <button type="button" class="pagos-month-btn" data-ps-months="3">3 meses<br/><small style="font-weight:400;opacity:0.85;">90 días</small></button>
+              <button type="button" class="pagos-month-btn" data-ps-months="6">6 meses<br/><small style="font-weight:400;opacity:0.85;">180 días</small></button>
+            </div>
+          </div>
+
+          <div class="pagos-totals-card">
+            <div class="pagos-total-item">
+              <span>Monto a pagar (USD)</span>
+              <strong id="psUsdDisplay" class="tabular">$${fmtNum(initialOpt.price)}</strong>
+            </div>
+            <div class="pagos-total-item ves">
+              <span>Equivalente en Bs.</span>
+              <strong id="psVesDisplay" class="tabular">Bs. ${fmtNum(usdToVes(initialOpt.price))}</strong>
+            </div>
+          </div>
+
+          <div style="font-size:0.78rem;color:var(--muted);text-align:center;" class="tabular">
+            Tasa guía actual: Bs. ${fmtNum(state.rates.usdToVes)} por USD · Ref. ${esc(state.rates.referenceDate || '')}
+          </div>
+
+          <button type="button" class="btn btn-primary btn-full" id="psProceedBtn" style="padding:14px 20px;font-size:1rem;">
+            Realizar pago
+          </button>
+        </div>`,
+    });
+
+    const sel = document.getElementById('psService');
+    const usdEl = document.getElementById('psUsdDisplay');
+    const vesEl = document.getElementById('psVesDisplay');
+    const getCurrentOpt = () => options.find((o) => o.value === sel.value) || options[0];
+
+    const recalc = () => {
+      const opt = getCurrentOpt();
+      const totalUsd = Number((opt.price * selectedMonths).toFixed(2));
+      const totalVes = Number(usdToVes(totalUsd).toFixed(2));
+      usdEl.textContent = '$' + fmtNum(totalUsd);
+      vesEl.textContent = 'Bs. ' + fmtNum(totalVes);
+    };
+
+    sel.onchange = recalc;
+    document.querySelectorAll('[data-ps-months]').forEach((btn) => {
+      btn.onclick = () => {
+        selectedMonths = Number(btn.getAttribute('data-ps-months')) || 1;
+        document.querySelectorAll('[data-ps-months]').forEach((x) => x.classList.toggle('active', x === btn));
+        recalc();
+      };
+    });
+
+    document.getElementById('psProceedBtn').onclick = () => {
+      const opt = getCurrentOpt();
+      const totalUsd = Number((opt.price * selectedMonths).toFixed(2));
+      const totalVes = Number(usdToVes(totalUsd).toFixed(2));
+      const orderCtx = {
+        id: opt.orderId,
+        service_name: opt.serviceName,
+        site_slug: opt.siteSlug,
+        client_name: opt.clientName,
+        client_email: (state.sessionUser && state.sessionUser.email) || '',
+        months: selectedMonths,
+      };
+      openPagoMovilStep2(orderCtx, totalUsd, totalVes, () => {
+        void loadClientData().then(() => { if (state.route === 'pagos') render(); });
+      });
+    };
+  }
+
   function bindPagosView() {
+    const payBtn = document.getElementById('openPayFlowBtn');
+    if (payBtn) payBtn.onclick = () => openPaymentSheetModal(null);
     const lBtn = document.getElementById('pagosLoginGateBtn');
     if (lBtn) lBtn.onclick = () => openAuthModal('login', () => render());
     const sBtn = document.getElementById('pagosSignupGateBtn');
     if (sBtn) sBtn.onclick = () => openAuthModal('signup', () => render());
-
-    document.querySelectorAll('[data-copy-bp]').forEach((b) => {
-      b.onclick = () => copyText(b.getAttribute('data-copy-bp'), b);
-    });
-
-    const form = document.getElementById('balancePayForm');
-    if (!form) return;
-
-    const orderSel = document.getElementById('bpOrder');
-    const amountInput = document.getElementById('bpAmount');
-    const vesBox = document.getElementById('bpVesDisplay');
-    const fileInput = document.getElementById('bpFile');
-    const preview = document.getElementById('bpPreview');
-    let receiptDataUrl = '';
-
-    const updateVes = () => {
-      const val = Number(amountInput.value || 0);
-      if (vesBox) vesBox.textContent = 'Bs. ' + fmtNum(usdToVes(val));
-    };
-
-    const getSelectedPrice = () => {
-      const opt = orderSel && orderSel.options ? orderSel.options[orderSel.selectedIndex] : null;
-      return opt ? Number(opt.getAttribute('data-price') || 5) : 5;
-    };
-
-    amountInput.addEventListener('input', updateVes);
-    orderSel.addEventListener('change', () => {
-      amountInput.value = getSelectedPrice().toFixed(2);
-      updateVes();
-    });
-    document.querySelectorAll('[data-bp-mult]').forEach((b) => {
-      b.onclick = () => {
-        const mult = Number(b.getAttribute('data-bp-mult')) || 1;
-        amountInput.value = (getSelectedPrice() * mult).toFixed(2);
-        updateVes();
-      };
-    });
-
-    fileInput.onchange = async () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) { receiptDataUrl = ''; return; }
-      try {
-        receiptDataUrl = await compressReceiptImage(file);
-        if (preview) { preview.src = receiptDataUrl; preview.classList.remove('hidden'); }
-      } catch (err) {
-        document.getElementById('bpErr').innerHTML = `<div class="alert alert-error">${esc(err.message)}</div>`;
-      }
-    };
-
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const errBox = document.getElementById('bpErr');
-      errBox.innerHTML = '';
-      if (!supabaseClient || !state.sessionUser) {
-        errBox.innerHTML = '<div class="alert alert-error">Debes mantener tu sesión iniciada.</div>';
-        return;
-      }
-      if (!receiptDataUrl) {
-        errBox.innerHTML = '<div class="alert alert-warn">Sube la captura del comprobante antes de enviar.</div>';
-        return;
-      }
-      if (!checkClientCooldown('bp_submit', 5000)) {
-        errBox.innerHTML = '<div class="alert alert-warn">Espera unos segundos antes de enviar otro reporte.</div>';
-        return;
-      }
-      const fd = new FormData(form);
-      const oid = fd.get('order_id') ? Number(fd.get('order_id')) : null;
-      const ord = oid ? state.clientOrders.find((x) => x.id === oid) : null;
-      const amountUsd = Number(fd.get('amount_usd') || 0);
-      const amountVes = Number(usdToVes(amountUsd).toFixed(2));
-      const ref = String(fd.get('payment_ref') || '').trim();
-      const notes = String(fd.get('notes') || '').trim();
-      const btn = document.getElementById('bpSubmitBtn');
-      btn.disabled = true;
-      btn.textContent = 'Enviando pago...';
-
-      const { error } = await supabaseClient.from('payment_reports').insert([{
-        order_id: oid,
-        user_id: state.sessionUser.id,
-        client_email: state.sessionUser.email || '',
-        client_name: (ord && ord.client_name) || (state.sessionUser.user_metadata && state.sessionUser.user_metadata.full_name) || '',
-        service_name: (ord && ord.service_name) || 'Recarga de saldo',
-        site_slug: (ord && ord.site_slug) || '',
-        amount_usd: amountUsd,
-        amount_ves: amountVes,
-        usd_rate: Number(state.rates.usdToVes || 0),
-        payment_ref: ref,
-        receipt_url: receiptDataUrl,
-        notes,
-        status: 'Pendiente',
-      }]);
-
-      if (error) {
-        btn.disabled = false;
-        btn.textContent = 'Enviar pago para verificación';
-        errBox.innerHTML = `<div class="alert alert-error">${esc(error.message)}</div>`;
-        return;
-      }
-
-      await loadClientData();
-      openModal({
-        title: 'Pago enviado para verificación',
-        desc: 'Referencia ' + ref,
-        size: 'sm',
-        bodyHtml: `<div class="alert alert-ok">Recibimos tu reporte de <strong>$${fmtNum(amountUsd)} USD (Bs. ${fmtNum(amountVes)})</strong>. Apenas lo verifiquemos manualmente, acreditaremos tus días o saldo y te notificaremos.</div>`,
-        footHtml: `<button type="button" class="btn btn-primary btn-sm" id="bpDoneOk">Entendido</button>`,
-      });
-      document.getElementById('bpDoneOk').onclick = () => { closeModal(); render(); };
-    };
   }
 
   // Image compression helper for Pago Móvil proof receipts
@@ -2129,40 +2373,50 @@
     });
   }
 
-  // Interactive Support Technical Chatbot (100% real Supabase lookup + stacked Pago Móvil modals)
+  // Interactive Support Technical Chatbot — WhatsApp Style
   function viewSoporte() {
     return `
       <div class="view-enter">
-        <section class="page-hero bg-band hero-on-photo" style="padding:68px 0 50px;">
+        <section class="page-hero bg-band hero-on-photo" style="padding:56px 0 42px;">
           <img class="bg-band-img" src="${esc(DATA.images.cloud)}" alt="" aria-hidden="true" />
           <div class="bg-band-scrim scrim-hero-dark"></div>
           <div class="container">
             <p class="kicker">Asistente de Soporte Técnico</p>
-            <h1>¿En qué podemos ayudarte hoy?</h1>
-            <p class="lead">
-              Verifica si tu servicio está suspendido, envía tu comprobante de Pago Móvil para reactivarlo, reporta errores técnicos o contacta a nuestra agencia.
-            </p>
+            <h1>Soporte en línea</h1>
           </div>
         </section>
 
-        <section class="section">
+        <section class="section" style="padding-top:34px;">
           <div class="container">
             <div class="support-shell">
               <div class="support-head">
                 <div class="support-head-left">
-                  <div class="support-avatar" aria-hidden="true">AS</div>
-                  <div>
-                    <strong style="display:block;font-size:0.98rem;">Soporte Appex <span style="color:#93c5fd;">Studio</span></strong>
-                    <span style="font-size:0.78rem;color:#cbd5e1;">${state.sessionUser ? 'Conectado: ' + esc(state.sessionUser.email || '') : 'Asistente interactivo · Verificación en vivo'}</span>
+                  <div class="support-avatar" aria-hidden="true">
+                    <img src="assets/images/logo-light.png?v=20261236" alt="Appex Studio" />
+                  </div>
+                  <div style="min-width:0;">
+                    <strong style="display:block;font-size:0.98rem;line-height:1.2;">Soporte Appex Studio</strong>
+                    <span class="support-head-status">
+                      <span class="wa-online-dot" aria-hidden="true"></span>
+                      ${state.sessionUser ? esc(state.sessionUser.email || 'En línea') : 'En línea · Asistente técnico'}
+                    </span>
                   </div>
                 </div>
-                <button type="button" class="btn btn-outline btn-sm" id="supResetBtn" style="color:#fff;border-color:rgba(255,255,255,0.32);background:rgba(255,255,255,0.08);">Reiniciar chat</button>
+                <button type="button" class="btn btn-sm" id="supResetBtn" style="color:#fff;border:1px solid rgba(255,255,255,0.34);background:rgba(255,255,255,0.12);padding:7px 12px;border-radius:999px;font-size:0.78rem;">Reiniciar</button>
               </div>
               <div class="support-thread" id="supportThread" aria-live="polite"></div>
+              <form class="wa-composer" id="waComposerForm" autocomplete="off">
+                <input type="text" id="waComposerInput" class="wa-composer-input" placeholder="Escribe tu mensaje o consulta..." aria-label="Escribe tu mensaje" />
+                <button type="submit" class="wa-send-btn" aria-label="Enviar mensaje">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+                  </svg>
+                </button>
+              </form>
               <div class="support-foot">
-                <span style="font-size:0.82rem;color:var(--muted);">Los Puertos de Altagracia, Zulia · Atención directa</span>
-                <a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, necesito asistencia técnica con mi servicio.'))}" target="_blank" rel="noopener noreferrer">
-                  Contactar agencia por WhatsApp ↗
+                <span style="font-size:0.78rem;color:#54656f;">Los Puertos de Altagracia, Zulia · Respuesta rápida</span>
+                <a class="chat-opt-btn wa" style="width:auto;padding:7px 12px;font-size:0.8rem;" href="${esc(waUrl('Hola Appex Studio, necesito asistencia técnica con mi servicio.'))}" target="_blank" rel="noopener noreferrer">
+                  Abrir WhatsApp real ↗
                 </a>
               </div>
             </div>
@@ -2171,95 +2425,123 @@
       </div>`;
   }
 
-  // Pop-up #1: Datos de Pago Móvil con botón "¿Ya realizaste el pago?"
-  function openSuspendedPayModal(order, onProofSubmitted) {
-    const amountUsd = Number(order.amount_usd || 0) > 0 ? Number(order.amount_usd) : 5;
-    const amountVes = usdToVes(amountUsd);
-    openModal({
-      title: 'Realizar pago · Reactivación de servicio',
-      desc: (order.service_name || 'Servicio') + (order.site_slug ? ' · ' + order.site_slug : ''),
+  // STEP 2 (Blurred stacked modal #2): Datos de Pago Móvil con botón Copiar en cada dato
+  function openPagoMovilStep2(order, amountUsd, amountVes, onProofSubmitted) {
+    const vesCopyVal = Number(amountVes).toFixed(2).replace('.', ',');
+    const usdCopyVal = Number(amountUsd).toFixed(2);
+    openModal2({
+      title: 'Datos para Pago Móvil',
+      desc: (order.service_name || 'Servicio') + (order.months ? ' · ' + order.months + ' mes(es)' : ''),
       size: 'sm',
       bodyHtml: `
         <div style="display:flex;flex-direction:column;gap:14px;">
-          <p style="font-size:0.9rem;color:var(--text);line-height:1.5;">
-            Realiza tu <strong>Pago Móvil</strong> con los siguientes datos oficiales de Appex Studio y luego pulsa el botón para reportar tu comprobante.
+          <p style="font-size:0.88rem;color:var(--text);line-height:1.5;">
+            Realiza tu <strong>Pago Móvil</strong> con estos datos oficiales. Toca <strong>Copiar</strong> en cada campo para pegarlo rápido en tu banco.
           </p>
-          <div class="pago-box">
-            <div class="pago-row"><span>Banco</span><strong>${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</strong></div>
-            <div class="pago-row">
-              <span>Teléfono</span>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <strong class="tabular">${esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone)}</strong>
-                <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.phone)}">Copiar</button>
+          <div class="pago-box" style="padding:8px 16px;">
+            <div class="pagos-copy-row">
+              <div>
+                <span class="pagos-copy-label">Banco</span>
+                <span class="pagos-copy-val">${esc(state.pagoMovil.bankName)} (${esc(state.pagoMovil.bankCode)})</span>
               </div>
+              <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.bankCode)}">Copiar</button>
             </div>
-            <div class="pago-row">
-              <span>Cédula / Doc.</span>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <strong class="tabular">${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</strong>
-                <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.idNumber)}">Copiar</button>
+            <div class="pagos-copy-row">
+              <div>
+                <span class="pagos-copy-label">Teléfono</span>
+                <span class="pagos-copy-val tabular">${esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone)}</span>
               </div>
+              <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.phone)}">Copiar</button>
             </div>
-            <div class="pago-row">
-              <span>Monto USD</span>
-              <strong class="tabular">$${fmtNum(amountUsd)} USD</strong>
+            <div class="pagos-copy-row">
+              <div>
+                <span class="pagos-copy-label">Cédula / Doc.</span>
+                <span class="pagos-copy-val tabular">${esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber)}</span>
+              </div>
+              <button type="button" class="copy-mini" data-copy-pm="${esc(state.pagoMovil.idNumber)}">Copiar</button>
             </div>
-            <div class="pago-row">
-              <span>Monto en Bs.</span>
-              <strong class="tabular" style="color:var(--blue);">Bs. ${fmtNum(amountVes)}</strong>
+            <div class="pagos-copy-row">
+              <div>
+                <span class="pagos-copy-label">Monto exacto en Bolívares</span>
+                <span class="pagos-copy-val tabular" style="color:var(--blue);font-size:1.1rem;">Bs. ${fmtNum(amountVes)}</span>
+              </div>
+              <button type="button" class="copy-mini" data-copy-pm="${esc(vesCopyVal)}">Copiar</button>
             </div>
-            <div class="pago-row">
-              <span>Tasa guía</span>
-              <span class="tabular" style="font-size:0.8rem;color:var(--muted);">Bs. ${fmtNum(state.rates.usdToVes)} · ${esc(state.rates.date || '')}</span>
+            <div class="pagos-copy-row">
+              <div>
+                <span class="pagos-copy-label">Monto en USD</span>
+                <span class="pagos-copy-val tabular">$${fmtNum(amountUsd)} USD</span>
+              </div>
+              <button type="button" class="copy-mini" data-copy-pm="${esc(usdCopyVal)}">Copiar</button>
+            </div>
+            <div class="pagos-copy-row" style="padding-bottom:6px;">
+              <div>
+                <span class="pagos-copy-label">Tasa guía aplicada</span>
+                <span style="font-size:0.84rem;color:var(--muted);" class="tabular">Bs. ${fmtNum(state.rates.usdToVes)} · ${esc(state.rates.referenceDate || '')}</span>
+              </div>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <button type="button" class="btn btn-primary btn-full" id="alreadyPaidBtn">¿Ya realizaste el pago?</button>
-            <button type="button" class="btn btn-outline btn-full" id="cancelPmBtn">Cancelar</button>
+            <button type="button" class="btn btn-primary btn-full" id="alreadyPaidBtn" style="padding:13px 18px;">¿Ya realizaste el pago móvil?</button>
+            <button type="button" class="btn btn-outline btn-full btn-sm" id="cancelPmBtn">← Volver</button>
           </div>
         </div>`,
     });
     document.querySelectorAll('[data-copy-pm]').forEach((b) => {
       b.onclick = () => copyText(b.getAttribute('data-copy-pm'), b);
     });
-    document.getElementById('cancelPmBtn').onclick = closeModal;
-    document.getElementById('alreadyPaidBtn').onclick = () => openPaymentProofModal(order, amountUsd, amountVes, onProofSubmitted);
+    document.getElementById('cancelPmBtn').onclick = closeModal2;
+    document.getElementById('alreadyPaidBtn').onclick = () => openPaymentProofStep3(order, amountUsd, amountVes, onProofSubmitted);
   }
 
-  // Pop-up #2 (ENCIMA del primero): Número de referencia + subida de comprobante -> payment_reports
-  function openPaymentProofModal(order, amountUsd, amountVes, onProofSubmitted) {
+  // Wrapper usado por el chat de Soporte Técnico (servicios suspendidos)
+  function openSuspendedPayModal(order, onProofSubmitted) {
+    const amountUsd = resolveOrderMonthlyPrice(order);
+    const amountVes = Number(usdToVes(amountUsd).toFixed(2));
+    openPagoMovilStep2(order, amountUsd, amountVes, onProofSubmitted);
+  }
+
+  // STEP 3 (Double-blurred stacked modal #3): Banco emisor + Referencia + Comprobante -> "Tu pago se está validando."
+  function openPaymentProofStep3(order, amountUsd, amountVes, onProofSubmitted) {
     let receiptDataUrl = '';
-    openModal2({
-      title: 'Subir comprobante de pago',
-      desc: 'Lo verificaremos manualmente en el panel de Pagos para reactivar tu servicio.',
+    openModal3({
+      title: 'Confirmar pago móvil',
+      desc: 'Indica el banco emisor, tu referencia y sube la captura.',
       size: 'sm',
       bodyHtml: `
         <form id="proofReportForm" style="display:flex;flex-direction:column;gap:12px;">
           <div class="alert alert-info" style="font-size:0.82rem;">
-            Servicio: <strong>${esc(order.service_name || 'Servicio')}</strong> · $${fmtNum(amountUsd)} USD (Bs. ${fmtNum(amountVes)})
+            <strong>${esc(order.service_name || 'Servicio')}</strong>${order.months ? ' (' + order.months + ' mes(es))' : ''} · <strong class="tabular">$${fmtNum(amountUsd)} USD · Bs. ${fmtNum(amountVes)}</strong>
           </div>
           <div class="field">
-            <label for="prRef">Número de referencia *</label>
-            <input id="prRef" name="payment_ref" class="input tabular" required placeholder="Ej. 00458912" />
+            <label for="prBank">Banco desde donde hiciste el pago </label>
+            <select id="prBank" name="origin_bank" class="select" required>
+              <option value="">Selecciona tu banco...</option>
+              ${VE_BANKS.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}
+            </select>
           </div>
           <div class="field">
-            <label for="prFile">Comprobante (captura de pantalla) *</label>
+            <label for="prRef">Número de referencia </label>
+            <input id="prRef" name="payment_ref" class="input tabular" required minlength="4" maxlength="40" placeholder="Ej. 00458912 (mín. 4 dígitos)" />
+          </div>
+          <div class="field">
+            <label for="prFile">Comprobante (captura de pantalla) </label>
             <input id="prFile" name="receipt" type="file" accept="image/jpeg,image/png,image/webp" required class="input" style="padding:8px;" />
             <img id="prPreview" class="upload-preview hidden" alt="Vista previa del comprobante" />
           </div>
           <div class="field">
             <label for="prNotes">Observaciones (opcional)</label>
-            <textarea id="prNotes" name="notes" class="textarea" rows="2" placeholder="Banco emisor, titular o comentario breve"></textarea>
+            <textarea id="prNotes" name="notes" class="textarea" rows="2" maxlength="500" placeholder="Titular o comentario adicional"></textarea>
           </div>
           <div id="prErr"></div>
-          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="prCancelBtn">Volver</button>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px;">
+            <button type="button" class="btn btn-outline btn-sm" id="prCancelBtn">← Volver</button>
             <button type="submit" class="btn btn-primary btn-sm" id="prSubmitBtn">Enviar comprobante</button>
           </div>
         </form>`,
     });
 
-    document.getElementById('prCancelBtn').onclick = closeModal2;
+    document.getElementById('prCancelBtn').onclick = closeModal3;
     document.getElementById('prFile').onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
       const prev = document.getElementById('prPreview');
@@ -2289,38 +2571,86 @@
         return;
       }
       const fd = new FormData(e.target);
+      const originBank = String(fd.get('origin_bank') || '').trim();
       const ref = String(fd.get('payment_ref') || '').trim();
-      const notes = String(fd.get('notes') || '').trim();
+      const extraNotes = String(fd.get('notes') || '').trim();
+      if (ref.length < 4 || ref.length > 40) {
+        errBox.innerHTML = '<div class="alert alert-warn">El número de referencia debe tener entre 4 y 40 caracteres (ej. los últimos 4 a 8 dígitos de tu Pago Móvil).</div>';
+        return;
+      }
+      if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 50000) {
+        errBox.innerHTML = '<div class="alert alert-error">El monto a pagar debe ser mayor a $0,00 USD.</div>';
+        return;
+      }
+      const notesCombined = [
+        originBank ? 'Banco emisor: ' + originBank : '',
+        order.months ? 'Meses cubiertos: ' + order.months : '',
+        extraNotes,
+      ].filter(Boolean).join(' · ').slice(0, 950);
+
       const btn = document.getElementById('prSubmitBtn');
       btn.disabled = true;
       btn.textContent = 'Enviando...';
 
+      const { data: liveSess } = await supabaseClient.auth.getSession();
+      const liveUser = liveSess && liveSess.session && liveSess.session.user;
+      if (!liveUser || !liveUser.id) {
+        btn.disabled = false;
+        btn.textContent = 'Enviar comprobante';
+        state.sessionUser = null;
+        renderProfilePanel();
+        errBox.innerHTML = '<div class="alert alert-error">Tu sesión venció. Cierra esta ventana, vuelve a iniciar sesión e intenta enviar el comprobante de nuevo.</div>';
+        return;
+      }
+      state.sessionUser = liveUser;
+
       const { error } = await supabaseClient.from('payment_reports').insert([{
         order_id: order.id || null,
-        user_id: state.sessionUser.id,
-        client_email: state.sessionUser.email || order.client_email || '',
-        client_name: order.client_name || (state.sessionUser.user_metadata && state.sessionUser.user_metadata.full_name) || '',
-        service_name: order.service_name || '',
+        user_id: liveUser.id,
+        client_email: liveUser.email || order.client_email || '',
+        client_name: order.client_name || (liveUser.user_metadata && liveUser.user_metadata.full_name) || '',
+        service_name: order.service_name || 'Recarga de saldo',
         site_slug: order.site_slug || '',
-        amount_usd: amountUsd,
+        amount_usd: Number(amountUsd.toFixed(2)),
         amount_ves: Number(amountVes.toFixed(2)),
         usd_rate: Number(state.rates.usdToVes || 0),
         payment_ref: ref,
         receipt_url: receiptDataUrl,
-        notes,
+        notes: notesCombined,
         status: 'Pendiente',
       }]);
 
       if (error) {
         btn.disabled = false;
         btn.textContent = 'Enviar comprobante';
-        errBox.innerHTML = `<div class="alert alert-error">No se pudo guardar el comprobante: ${esc(error.message)}</div>`;
+        const rawMsg = String(error.message || '');
+        const friendly = /row-level security policy/i.test(rawMsg)
+          ? 'Tu base de datos bloqueó el guardado del comprobante por seguridad (RLS). Verifica que la referencia tenga al menos 4 dígitos, que sigas con tu sesión iniciada y ejecuta supabase/schema_v9_fix_payments_rls.sql en Supabase.'
+          : 'No se pudo guardar el comprobante: ' + rawMsg;
+        errBox.innerHTML = `<div class="alert alert-error">${esc(friendly)}</div>`;
         return;
       }
 
-      closeModal2();
-      closeModal();
-      if (typeof onProofSubmitted === 'function') onProofSubmitted(ref, order);
+      closeAllModals();
+      openModal({
+        title: 'Tu pago se está validando',
+        desc: 'Referencia ' + ref,
+        size: 'sm',
+        bodyHtml: `
+          <div style="text-align:center;padding:8px 0;">
+            <div style="width:58px;height:58px;border-radius:50%;background:#dcfce7;color:#15803d;display:flex;align-items:center;justify-content:center;font-size:1.8rem;margin:0 auto 14px;" aria-hidden="true">✓</div>
+            <h3 style="font-size:1.22rem;color:var(--navy);margin-bottom:8px;">Tu pago se está validando.</h3>
+            <p style="font-size:0.9rem;color:var(--muted);line-height:1.58;">
+              Recibimos tu comprobante de <strong>$${fmtNum(amountUsd)} USD (Bs. ${fmtNum(amountVes)})</strong>${originBank ? ' desde <strong>' + esc(originBank) + '</strong>' : ''}.
+              Apenas lo verifiquemos, acreditaremos tus días y el monto se sumará automáticamente a tu cuenta.
+            </p>
+          </div>`,
+        footHtml: `<button type="button" class="btn btn-primary btn-sm" id="payValidatingOk">Entendido</button>`,
+      });
+      document.getElementById('payValidatingOk').onclick = () => {
+        closeModal();
+        if (typeof onProofSubmitted === 'function') onProofSubmitted(ref, order);
+      };
     };
   }
 
@@ -2329,6 +2659,8 @@
     const resetBtn = document.getElementById('supResetBtn');
     if (!thread) return;
 
+    const nowTime = () => new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
+
     const scrollBottom = () => {
       thread.scrollTop = thread.scrollHeight;
     };
@@ -2336,7 +2668,8 @@
     const addMsg = (role, html) => {
       const row = document.createElement('div');
       row.className = 'chat-row ' + role;
-      row.innerHTML = `<div class="chat-bubble ${role}">${html}</div>`;
+      const ticks = role === 'user' ? '<span class="wa-ticks" aria-hidden="true">✓✓</span>' : '';
+      row.innerHTML = `<div class="chat-bubble ${role}">${html}<div class="chat-meta tabular"><span>${esc(nowTime())}</span>${ticks}</div></div>`;
       thread.appendChild(row);
       scrollBottom();
       return row;
@@ -2357,12 +2690,102 @@
         <div class="chat-options">
           <button type="button" class="chat-opt-btn danger" data-bot="suspended">Mi servicio ha sido suspendido</button>
           <button type="button" class="chat-opt-btn" data-bot="errors">Mi web presenta errores</button>
+          <button type="button" class="chat-opt-btn" data-bot="faqs">Preguntas frecuentes</button>
           <button type="button" class="chat-opt-btn" data-bot="others">Otros motivos</button>
-          <a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, quiero contactar con la agencia directamente.'))}" target="_blank" rel="noopener noreferrer">Contactar agencia por WhatsApp ↗</a>
+          <a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, quiero contactar con soporte técnico directamente.'))}" target="_blank" rel="noopener noreferrer">Contactar soporte por WhatsApp ↗</a>
         </div>`);
       wrap.querySelector('[data-bot="suspended"]').onclick = handleSuspended;
       wrap.querySelector('[data-bot="errors"]').onclick = handleErrors;
+      wrap.querySelector('[data-bot="faqs"]').onclick = handleFaqs;
       wrap.querySelector('[data-bot="others"]').onclick = handleOthers;
+    };
+
+    const normalizeText = (s) => String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    const buildSupportWaLink = (questionText) => {
+      const lines = [
+        'Hola soporte técnico de Appex Studio, tengo una consulta:',
+        '"' + questionText + '"',
+      ];
+      if (state.sessionUser && state.sessionUser.email) {
+        lines.push('Correo de cuenta: ' + state.sessionUser.email);
+      }
+      return waUrl(lines.join('\n'));
+    };
+
+    const replyWithPlans = () => {
+      const list = state.plans.length
+        ? state.plans.map((p) => '• <strong>' + esc(p.name) + '</strong>: $' + Number(p.monthly_price) + '/mes').join('<br/>')
+        : '• Consulta nuestros planes vigentes en la sección de Servicios.';
+      addMsg('bot', 'Estos son nuestros planes vigentes en vivo:<br/>' + list + '<br/><br/>También desarrollamos <strong>Web Pro</strong>, <strong>Tienda Exprés</strong>, software a medida y modernización de plataformas.');
+      const sv = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-svc>Ver servicios y planes ›</button><button type="button" class="chat-opt-btn" data-chat-menu>Ver menú principal</button></div>`);
+      sv.querySelector('[data-chat-svc]').onclick = () => navigate('servicios');
+      sv.querySelector('[data-chat-menu]').onclick = () => showMainMenu();
+    };
+
+    const replyWithPayment = () => {
+      addMsg('bot', 'Puedes pagar o renovar con <strong>Pago Móvil</strong> directamente desde la sección <strong>Pagos</strong>:<br/>• Banco: <strong>' + esc(state.pagoMovil.bankName) + ' (' + esc(state.pagoMovil.bankCode) + ')</strong><br/>• Teléfono: <strong>' + esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone) + '</strong><br/>• Cédula: <strong>' + esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber) + '</strong><br/>• Tasa guía: <strong>Bs. ' + fmtNum(state.rates.usdToVes) + '</strong> por USD<br/><br/>Solo aparecerán tus servicios contratados para elegir cuántos meses cubrir y subir tu comprobante.');
+      const payWrap = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-open-pay>Realizar pago ahora ›</button><button type="button" class="chat-opt-btn" data-chat-menu>Ver menú principal</button></div>`);
+      payWrap.querySelector('[data-chat-open-pay]').onclick = () => openPaymentSheetModal(null);
+      payWrap.querySelector('[data-chat-menu]').onclick = () => showMainMenu();
+    };
+
+    const replyWithOrderStatus = async () => {
+      if (!state.sessionUser) {
+        const ask = addRaw('bot', `
+          <div class="chat-bubble bot">Inicia sesión para consultar en vivo el estado de tus solicitudes, renovaciones y días restantes.</div>
+          <div class="chat-options">
+            <button type="button" class="chat-opt-btn" data-sup-login-st>Iniciar sesión</button>
+            <button type="button" class="chat-opt-btn" data-sup-menu-st>Volver al menú</button>
+          </div>`);
+        ask.querySelector('[data-sup-login-st]').onclick = () => openAuthModal('login', () => {
+          void replyWithOrderStatus();
+        });
+        ask.querySelector('[data-sup-menu-st]').onclick = () => showMainMenu();
+        return;
+      }
+      await loadClientData();
+      if (!state.clientOrders.length) {
+        addMsg('bot', 'Aún no tienes proyectos registrados con esta cuenta.');
+      } else {
+        const lines = state.clientOrders.map((o) => {
+          const left = daysRemaining(o.due_at);
+          return '• <strong>' + esc(o.service_name) + '</strong>: ' + (o.site_disabled ? 'Suspendida' : esc(o.status)) + (o.completed_at && left !== null ? ' (' + left + ' días para renovar)' : '');
+        }).join('<br/>');
+        addMsg('bot', 'Este es el estado actual de tus servicios:<br/>' + lines);
+      }
+      showMainMenu('¿Algo más en lo que pueda ayudarte?');
+    };
+
+    const handleFaqs = () => {
+      addMsg('user', 'Preguntas frecuentes');
+      const faqList = Array.isArray(DATA.faqs) ? DATA.faqs : [];
+      const btns = faqList.map((f, i) => `<button type="button" class="chat-opt-btn" data-faq-bot="${i}">${esc(f.q)}</button>`).join('');
+      const wrap = addRaw('bot', `
+        <div class="chat-bubble bot">Toca cualquiera de estas preguntas frecuentes para ver la respuesta al instante:</div>
+        <div class="chat-options">
+          ${btns}
+          <button type="button" class="chat-opt-btn" data-faq-back>← Volver al menú</button>
+        </div>`);
+      wrap.querySelectorAll('[data-faq-bot]').forEach((btn) => {
+        btn.onclick = () => {
+          const item = faqList[Number(btn.getAttribute('data-faq-bot'))];
+          if (!item) return;
+          addMsg('user', esc(item.q));
+          addMsg('bot', esc(item.a));
+          const follow = addRaw('bot', `
+            <div class="chat-options">
+              <button type="button" class="chat-opt-btn" data-more-faq>Ver otra pregunta frecuente</button>
+              <button type="button" class="chat-opt-btn" data-faq-menu2>Menú principal</button>
+            </div>`);
+          follow.querySelector('[data-more-faq]').onclick = handleFaqs;
+          follow.querySelector('[data-faq-menu2]').onclick = () => showMainMenu();
+        };
+      });
+      wrap.querySelector('[data-faq-back]').onclick = () => showMainMenu('Volvemos al menú principal.');
     };
 
     const handleSuspended = async () => {
@@ -2414,7 +2837,7 @@
       }
 
       suspended.forEach((o) => {
-        const amtUsd = Number(o.amount_usd || 0) > 0 ? Number(o.amount_usd) : 5;
+        const amtUsd = resolveOrderMonthlyPrice(o);
         const amtVes = usdToVes(amtUsd);
         const card = addRaw('bot', `
           <div class="chat-alert-card">
@@ -2487,29 +2910,21 @@
         <div class="chat-bubble bot">Elige el motivo que más se parezca a lo que necesitas:</div>
         <div class="chat-options">
           <button type="button" class="chat-opt-btn" data-oth="status">Estado de mi proyecto / entrega</button>
+          <button type="button" class="chat-opt-btn" data-oth="trial">¿Cómo funciona el primer mes gratis?</button>
           <button type="button" class="chat-opt-btn" data-oth="password">Cambiar o recuperar mi contraseña</button>
           <button type="button" class="chat-opt-btn" data-oth="upgrade">Agregar funciones o renovar plan</button>
           <button type="button" class="chat-opt-btn" data-oth="billing">Dudas sobre facturación y Pago Móvil</button>
+          <button type="button" class="chat-opt-btn" data-oth="location">Ubicación, horarios y contacto</button>
           <button type="button" class="chat-opt-btn" data-oth="back">← Volver</button>
         </div>`);
-      wrap.querySelector('[data-oth="status"]').onclick = async () => {
+      wrap.querySelector('[data-oth="status"]').onclick = () => {
         addMsg('user', 'Estado de mi proyecto / entrega');
-        if (!state.sessionUser) {
-          addMsg('bot', 'Inicia sesión para consultar en vivo el estado de tus solicitudes y días restantes.');
-          showMainMenu();
-          return;
-        }
-        await loadClientData();
-        if (!state.clientOrders.length) {
-          addMsg('bot', 'Aún no tienes proyectos registrados con esta cuenta.');
-        } else {
-          const lines = state.clientOrders.map((o) => {
-            const left = daysRemaining(o.due_at);
-            return '• <strong>' + esc(o.service_name) + '</strong>: ' + (o.site_disabled ? 'Suspendida' : esc(o.status)) + (o.completed_at && left !== null ? ' (' + left + ' días para renovar)' : '');
-          }).join('<br/>');
-          addMsg('bot', 'Este es el estado actual de tus servicios:<br/>' + lines);
-        }
-        showMainMenu('¿Algo más?');
+        void replyWithOrderStatus();
+      };
+      wrap.querySelector('[data-oth="trial"]').onclick = () => {
+        addMsg('user', '¿Cómo funciona el primer mes gratis?');
+        addMsg('bot', 'Solo el <strong>primer mes es gratis ($0,00 USD)</strong> en nuestros Entornos Digitales tras validar una fotografía real en tu emprendimiento (revisión manual en hasta 24 h hábiles). Si prefieres activar hoy mismo sin esperar, puedes elegir el pago del primer mes.');
+        showMainMenu('¿Te ayudo con otra consulta?');
       };
       wrap.querySelector('[data-oth="password"]').onclick = () => {
         addMsg('user', 'Cambiar o recuperar mi contraseña');
@@ -2530,16 +2945,120 @@
       };
       wrap.querySelector('[data-oth="billing"]').onclick = () => {
         addMsg('user', 'Dudas sobre facturación y Pago Móvil');
-        addMsg('bot', 'Aceptamos Pago Móvil en <strong>' + esc(state.pagoMovil.bankName) + ' (' + esc(state.pagoMovil.bankCode) + ')</strong> · <strong>' + esc(state.pagoMovil.phoneDisplay || state.pagoMovil.phone) + '</strong> · <strong>' + esc(state.pagoMovil.idDisplay || state.pagoMovil.idNumber) + '</strong>. Tasa guía actual: <strong>Bs. ' + fmtNum(state.rates.usdToVes) + '</strong>. El período de gracia es de 5 días calendario tras el vencimiento.');
-        showMainMenu('¿Algo más en lo que pueda ayudarte?');
+        replyWithPayment();
+      };
+      wrap.querySelector('[data-oth="location"]').onclick = () => {
+        addMsg('user', 'Ubicación, horarios y contacto');
+        addMsg('bot', 'Estamos ubicados en <strong>Los Puertos de Altagracia, Estado Zulia, Venezuela</strong>, y atendemos de forma remota a todo el país y el exterior.<br/>• Correo: <strong>appexdeveloperstudio@gmail.com</strong><br/>• WhatsApp: <strong>+58 412-023-0496</strong>');
+        showMainMenu('¿Algo más?');
       };
       wrap.querySelector('[data-oth="back"]').onclick = () => showMainMenu('Volvemos al menú principal.');
     };
 
-    const bootChat = () => {
-      thread.innerHTML = '';
-      showMainMenu('¡Hola! Soy el asistente de soporte técnico de <strong>Appex Studio</strong>. ¿Qué necesitas hoy?');
+    const handoffToWhatsApp = (questionText) => {
+      const link = buildSupportWaLink(questionText);
+      addMsg('bot', 'No logré entender del todo tu consulta. <strong>Te comunicaré directamente con soporte técnico</strong> para atenderte por WhatsApp con la pregunta que acabas de hacer.');
+      const wrap = addRaw('bot', `
+        <div class="chat-options">
+          <a class="chat-opt-btn wa" href="${esc(link)}" target="_blank" rel="noopener noreferrer" id="waHandoffBtn">Enviar mi pregunta a soporte técnico (WhatsApp) ↗</a>
+          <button type="button" class="chat-opt-btn" data-handoff-faq>Ver preguntas frecuentes</button>
+          <button type="button" class="chat-opt-btn" data-handoff-menu>Volver al menú</button>
+        </div>`);
+      wrap.querySelector('[data-handoff-faq]').onclick = handleFaqs;
+      wrap.querySelector('[data-handoff-menu]').onclick = () => showMainMenu();
     };
+
+    const bootChat = () => {
+      thread.innerHTML = '<div class="wa-date-pill">HOY</div>';
+      showMainMenu('¡Hola! Soy el asistente de soporte técnico de <strong>Appex Studio</strong>. ¿En qué te puedo ayudar hoy? También puedes escribirme tu duda directamente.');
+    };
+
+    const composerForm = document.getElementById('waComposerForm');
+    const composerInput = document.getElementById('waComposerInput');
+    if (composerForm && composerInput) {
+      composerForm.onsubmit = (e) => {
+        e.preventDefault();
+        const text = String(composerInput.value || '').trim();
+        if (!text) return;
+        composerInput.value = '';
+        const low = normalizeText(text);
+
+        if (/^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|saludos|que tal)\b/.test(low)) {
+          addMsg('user', esc(text));
+          showMainMenu('¡Hola! Con gusto te ayudo. Elige una opción o escríbeme tu pregunta sobre planes, pagos, tiempos de entrega o soporte.');
+        } else if (/(gracias|muchas gracias|excelente|perfecto|listo|genial|ok gracias)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', '¡Con mucho gusto! Si necesitas algo más, aquí seguimos en línea.');
+        } else if (/(adios|chao|hasta luego|nos vemos)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', '¡Hasta pronto! Gracias por confiar en <strong>Appex Studio</strong>.');
+        } else if (/(suspend|bloquead|cortad|inactiv|desactivad|no abre mi web|web bloqueada)/.test(low)) {
+          void handleSuspended();
+        } else if (/(error|falla|caid|no carga|roto|bug|problema tecnico|pantalla en blanco|no funciona)/.test(low)) {
+          handleErrors();
+        } else if (/(pag|pago movil|transfer|saldo|renovar|renovacion|comprobante|factura|bs|bolivar|tasa|dolar|bcv|banco|referencia)/.test(low)) {
+          addMsg('user', esc(text));
+          replyWithPayment();
+        } else if (/(gratis|prueba|trial|primer mes|foto.*valida|validacion.*foto)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Solo el <strong>primer mes es gratis ($0,00 USD)</strong> en nuestros Entornos Digitales tras validar una foto real en tu emprendimiento (revisión manual en hasta 24 h hábiles). Si prefieres activar hoy mismo sin esperar, puedes pagar el primer mes directamente.');
+          const w = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-svc-tr>Ver planes con mes gratis ›</button></div>`);
+          w.querySelector('[data-chat-svc-tr]').onclick = () => navigate('servicios');
+        } else if (/(30 dias|vencimiento|vence|gracia|5 dias|cuando empieza|desde cuando|ciclo)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'El conteo de los <strong>30 días calendario</strong> comienza únicamente desde que Appex Studio marca tu servicio como <strong>Concluido</strong> y te lo entrega. Al vencer tienes <strong>5 días calendario de gracia</strong> antes de la suspensión automática.');
+        } else if (/(estado|avance|progreso|mi proyecto|mi pedido|mi solicitud|dias restantes|cuando entregan)/.test(low)) {
+          addMsg('user', esc(text));
+          void replyWithOrderStatus();
+        } else if (/(contrase|clave|acceso|olvid|iniciar sesion|login|no puedo entrar|crear cuenta|registr)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Recuerda guardar tu correo y contraseña en el gestor de <strong>Google</strong>. Para crear cuenta o iniciar sesión usa el ícono de perfil arriba a la derecha. Si olvidaste tu clave, contáctanos por WhatsApp para verificación manual.');
+          addRaw('bot', `<div class="chat-options"><a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, necesito ayuda con el acceso o contraseña de mi cuenta.' + (state.sessionUser && state.sessionUser.email ? ' Correo: ' + state.sessionUser.email : '')))}" target="_blank" rel="noopener noreferrer">Pedir ayuda por WhatsApp ↗</a></div>`);
+        } else if (/(precio|plan|entorno|costo|tarifa|cuanto cuesta|cuanto vale|mensualidad|paquete|basico|profesional|empresarial)/.test(low)) {
+          addMsg('user', esc(text));
+          replyWithPlans();
+        } else if (/(tienda expres|ecommerce|carrito|inventario|fiscal|impuesto|web pro|software a medida|app|aplicacion|moderniz|mantenimiento|redisen|cotiza|presupuesto)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Trabajamos <strong>Web Pro</strong>, <strong>Tienda Exprés</strong> ($650–$1.800 USD, primera versión en menos de 3 días hábiles; la facturación fiscal corresponde al cliente), <strong>software a medida</strong> y <strong>modernización/mantenimiento</strong> con primer vistazo gratuito antes de cerrar el proyecto.');
+          const w = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-ct>Solicitar cotización ›</button><button type="button" class="chat-opt-btn" data-chat-sv2>Ver servicios ›</button></div>`);
+          w.querySelector('[data-chat-ct]').onclick = () => navigate('contacto');
+          w.querySelector('[data-chat-sv2]').onclick = () => navigate('servicios');
+        } else if (/(ubicacion|donde estan|direccion|zulia|puertos|altagracia|venezuela|maracaibo|otro pais|exterior|remoto)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Estamos ubicados en <strong>Los Puertos de Altagracia, Estado Zulia, Venezuela</strong>, y trabajamos de forma <strong>remota</strong> con clientes en todo el país y el exterior.');
+        } else if (/(contacto|correo|email|telefono|numero|whatsapp|llamar|hablar con|asesor|humano)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Puedes comunicarte con nuestro equipo por:<br/>• Correo: <strong>appexdeveloperstudio@gmail.com</strong><br/>• WhatsApp: <strong>+58 412-023-0496</strong>');
+          addRaw('bot', `<div class="chat-options"><a class="chat-opt-btn wa" href="${esc(waUrl('Hola Appex Studio, quiero hablar con un asesor.'))}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp directo ↗</a></div>`);
+        } else if (/(privacidad|datos|eliminar foto|borrar foto|terminos|condiciones|contrato|retencion|90 dias)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Las fotos de validación y comprobantes se usan solo para verificar tu identidad y puedes pedir su eliminación tras aprobar la activación o en un plazo máximo de <strong>90 días</strong> escribiendo a <strong>appexdeveloperstudio@gmail.com</strong>.');
+          const w = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-priv>Ver Privacidad ›</button><button type="button" class="chat-opt-btn" data-chat-term>Ver Términos ›</button></div>`);
+          w.querySelector('[data-chat-priv]').onclick = () => navigate('privacidad');
+          w.querySelector('[data-chat-term]').onclick = () => navigate('terminos');
+        } else if (/(portafolio|ejemplos|trabajos|proyectos hechos|clientes reales|muestra)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Puedes ver nuestros trabajos reales y capturas de sistemas publicados en la sección de <strong>Portafolio</strong>.');
+          const w = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-port>Ver Portafolio ›</button></div>`);
+          w.querySelector('[data-chat-port]').onclick = () => navigate('portafolio');
+        } else if (/(blog|articulo|guia|noticia|tip)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Tenemos guías prácticas sobre organización digital, desarrollo web y software a medida en nuestro <strong>Blog</strong>.');
+          const w = addRaw('bot', `<div class="chat-options"><button type="button" class="chat-opt-btn" data-chat-blog>Ir al Blog ›</button></div>`);
+          w.querySelector('[data-chat-blog]').onclick = () => navigate('blog');
+        } else if (/(faq|pregunta frecuente|dudas)/.test(low)) {
+          addMsg('user', esc(text));
+          handleFaqs();
+        } else if (/(proceso|como contratar|pasos|primer vistazo|cuanto tarda|tiempo de entrega|entrega)/.test(low)) {
+          addMsg('user', esc(text));
+          addMsg('bot', 'Nuestro proceso tiene <strong>5 pasos</strong>: 1) Evaluación, 2) Reunión, 3) <strong>Primer vistazo gratuito</strong>, 4) Cierre y 5) Publicación. En <strong>Tienda Exprés</strong> entregamos la primera versión en menos de <strong>3 días hábiles</strong> y los Entornos Digitales se activan tras validar el mes de prueba (hasta 24 h hábiles) o el mismo día si pagas el mes.');
+        } else {
+          // Consulta no entendida -> redirigir a WhatsApp de soporte técnico con la pregunta exacta
+          addMsg('user', esc(text));
+          handoffToWhatsApp(text);
+        }
+      };
+    }
 
     if (resetBtn) resetBtn.onclick = bootChat;
     bootChat();
@@ -2550,7 +3069,7 @@
     if (!requireAuthForAction('solicitar o contratar un Entorno Digital', () => openHireModal(planId, initialMode))) {
       return;
     }
-    const plan = state.plans.find((p) => p.id === planId) || state.plans[0];
+    const plan = state.plans.find((p) => p.id === planId) || state.plans[0] || DATA.plans[0];
     state.hireMode = initialMode;
     const ves = fmtNum(usdToVes(plan.monthly_price));
 
@@ -2582,30 +3101,30 @@
                 </select>
               </div>
               <div class="field">
-                <label for="hPersonType">Tipo de cliente *</label>
+                <label for="hPersonType">Tipo de cliente </label>
                 <select id="hPersonType" name="personType" class="select">
                   <option value="Persona natural">Persona natural</option>
                   <option value="Empresa">Empresa / Persona jurídica</option>
                 </select>
               </div>
               <div class="field">
-                <label for="hName">Nombre o razón social *</label>
+                <label for="hName">Nombre o razón social </label>
                 <input id="hName" name="name" class="input" required placeholder="Ej. María Pérez / Estudio Norte" />
               </div>
               <div class="field">
-                <label for="hDoc">Cédula o RIF *</label>
+                <label for="hDoc">Cédula o RIF </label>
                 <input id="hDoc" name="docId" class="input tabular" required placeholder="V-00000000 / J-00000000-0" />
               </div>
               <div class="field">
-                <label for="hBrand">Proyecto / Marca *</label>
+                <label for="hBrand">Proyecto / Marca </label>
                 <input id="hBrand" name="brand" class="input" required placeholder="Ej. Mi Negocio" />
               </div>
               <div class="field">
-                <label for="hPhone">Teléfono (+58) *</label>
+                <label for="hPhone">Teléfono (+58) </label>
                 <input id="hPhone" name="phone" class="input tabular" required placeholder="+58 412-000-0000" />
               </div>
               <div class="field">
-                <label for="hEmail">Correo electrónico *</label>
+                <label for="hEmail">Correo electrónico </label>
                 <input id="hEmail" name="email" type="email" class="input" required value="${esc(uEmail)}" placeholder="correo@ejemplo.com" />
               </div>
               <div class="field">
@@ -2668,7 +3187,7 @@
             <div style="margin-top:18px;display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid var(--border);">
               <label class="checkbox-row">
                 <input type="checkbox" id="chkTerms" required />
-                <span>Acepto los <button type="button" class="inline-link" id="openTermsFromModal">Términos y Condiciones (12/10/2026)</button> y la política de privacidad y retención de imágenes.</span>
+                <span>Acepto los <button type="button" class="inline-link" id="openTermsFromModal">Términos y Condiciones (${esc(DATA.termsMeta.date)})</button> y la política de privacidad y retención de imágenes.</span>
               </label>
               <label class="checkbox-row">
                 <input type="checkbox" id="chkRenewal" required />
@@ -2781,6 +3300,12 @@
         }
 
         try {
+          let validationImageDataUrl = '';
+          const fileToEncode = state.hireMode === 'trial' ? selfieFile : receiptFile;
+          if (fileToEncode) {
+            validationImageDataUrl = await compressReceiptImage(fileToEncode);
+          }
+
           const res = await saveOrderAndLead({
             leadPayload: {
               source: state.hireMode === 'trial' ? 'entorno-trial' : 'entorno-pago-movil',
@@ -2810,8 +3335,31 @@
               details: detailsLines.join(' | '),
               status: 'En revisión',
               site_slug: slugify(brand),
+              validation_image_url: validationImageDataUrl,
             },
           });
+
+          // Si eligió Pago Móvil inmediato, registrar también en payment_reports para verificación en la pestaña Pagos
+          if (state.hireMode === 'pay' && payRef && supabaseClient && state.sessionUser) {
+            try {
+              const amountUsdNum = Number(plan.monthly_price) || 0;
+              await supabaseClient.from('payment_reports').insert([{
+                order_id: res.orderId || null,
+                user_id: state.sessionUser.id,
+                client_email: state.sessionUser.email || email,
+                client_name: name,
+                service_name: plan.name,
+                site_slug: slugify(brand),
+                amount_usd: amountUsdNum,
+                amount_ves: Number(usdToVes(amountUsdNum).toFixed(2)),
+                usd_rate: Number(state.rates.usdToVes || 0),
+                payment_ref: payRef,
+                receipt_url: validationImageDataUrl,
+                notes: 'Pago inicial enviado desde solicitud de servicio.',
+                status: 'Pendiente',
+              }]);
+            } catch {}
+          }
 
           const waText =
             'Hola Appex, envié mi solicitud (' + res.ref + ') para ' + plan.name +
@@ -2899,7 +3447,7 @@
   }
 
   function openBlogModal(postId) {
-    const post = DATA.blogPosts.find((p) => p.id === postId);
+    const post = state.blogPosts.find((p) => String(p.id) === String(postId));
     if (!post) return;
     openModal({
       title: post.title,
@@ -3065,19 +3613,23 @@
         const phone = String(fd.get('phone') || '').trim();
         const topic = String(fd.get('topic') || '');
         const details = String(fd.get('details') || '').trim();
+        const matchedContactSvc = (DATA.projectServices || []).find((ps) => normKey(ps.name) === normKey(topic) || normKey(topic).includes(normKey(ps.name)));
+        const contactBaseAmount = matchedContactSvc
+          ? Number(matchedContactSvc.basePrice || 0)
+          : (/entorno/i.test(topic) && state.plans[0] ? Number(state.plans[0].monthly_price || 0) : 0);
         try {
           const res = await saveOrderAndLead({
             leadPayload: {
               source: 'contacto-appex', name, email, phone, company: '',
               sector: topic, location: '', plan_name: topic, addons: '',
-              is_express: false, estimated_total: 0, timeline: '< 24 h hábiles',
+              is_express: false, estimated_total: contactBaseAmount, timeline: '< 24 h hábiles',
               details, status: 'Nueva',
             },
             orderPayload: {
               user_id: state.sessionUser ? state.sessionUser.id : null,
               client_email: email, client_name: name, phone, company: '',
               service_name: topic, plan_key: slugify(topic), billing_mode: 'contact',
-              amount_usd: 0, details, status: 'En revisión', site_slug: slugify(name),
+              amount_usd: contactBaseAmount, details, status: 'En revisión', site_slug: slugify(name),
             },
           });
           contactForm.reset();
@@ -3109,11 +3661,19 @@
     render();
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && ['inicio', 'servicios', 'pagos', 'blog'].includes(state.route)) {
+      void refreshLiveCatalog();
+    }
+  });
+
   (async function boot() {
     document.querySelectorAll('.brand-logo-img').forEach((img) => {
       const showFallback = () => {
         img.style.display = 'none';
-        if (img.nextElementSibling) img.nextElementSibling.style.display = 'inline-flex';
+        if (img.nextElementSibling && img.nextElementSibling.classList.contains('brand-mark-fallback')) {
+          img.nextElementSibling.style.display = 'inline-flex';
+        }
       };
       img.addEventListener('error', showFallback);
       if (img.complete && img.naturalWidth === 0) showFallback();

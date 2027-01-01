@@ -15,6 +15,7 @@
     v3Missing: false,
     v4Missing: false,
     v5Missing: false,
+    v8Missing: false,
     resumenRange: 'month',
     settings: {
       usd_to_ves: 948.966,
@@ -34,6 +35,7 @@
     plans: [],
     leads: [],
     portfolio: [],
+    blog: [],
   };
 
   function loadTheme() {
@@ -112,12 +114,45 @@
     );
   }
 
+  function normKey(val) {
+    return String(val || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  function resolveOrderBasePrice(order) {
+    if (!order) return 0;
+    const planKey = normKey(order.plan_key);
+    const svcName = normKey(order.service_name);
+    let matched = state.plans.find((pl) => {
+      const pk = normKey(pl.plan_key);
+      const pn = normKey(pl.name);
+      return (planKey && (pk === planKey || pn === planKey)) || (svcName && (pn === svcName || pk === svcName));
+    });
+    if (!matched && svcName) {
+      const sorted = state.plans.slice().sort((a, b) => normKey(b.name).length - normKey(a.name).length);
+      matched = sorted.find((pl) => {
+        const pn = normKey(pl.name);
+        return pn.length >= 4 && (svcName.includes(pn) || pn.includes(svcName));
+      });
+    }
+    if (matched && Number(matched.monthly_price) > 0) return Number(matched.monthly_price);
+    const stored = Number(order.amount_usd || 0);
+    if (stored > 0) return stored;
+    return 0;
+  }
+
   function statusCls(status, disabled) {
     if (disabled) return 'status-err';
-    if (['Concluido', 'Reactivada', 'Contactada', 'Convertida', 'Verificado', 'Finalizado'].includes(status)) return 'status-ok';
+    if (['Concluido', 'Desplegado', 'Reactivada', 'Contactada', 'Convertida', 'Verificado', 'Finalizado', 'Aceptada'].includes(status)) return 'status-ok';
     if (['En proceso de desarrollo', 'En revisión', 'Nueva', 'Pendiente'].includes(status)) return 'status-info';
-    if (['Suspendida', 'En pausa', 'Rechazado', 'Cancelado'].includes(status)) return 'status-warn';
+    if (['Suspendida', 'En pausa', 'Rechazado', 'Rechazada', 'Cancelado'].includes(status)) return 'status-warn';
     return 'status-muted';
+  }
+
+  function isPendingRequest(o) {
+    if (!o) return false;
+    if (o.accepted_at) return false;
+    if (o.site_disabled || o.completed_at) return false;
+    return ['En revisión', 'Pendiente', 'Rechazada', 'Nueva'].includes(o.status || 'En revisión');
   }
 
   // Modal helpers
@@ -155,10 +190,12 @@
     if (e.target === mOverlay) closeModal();
   });
 
+  let toastTimer = null;
   function toast(msg) {
     state.notice = msg;
     render();
-    setTimeout(() => {
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
       state.notice = '';
       render();
     }, 3400);
@@ -171,8 +208,9 @@
     state.v3Missing = false;
     state.v4Missing = false;
     state.v5Missing = false;
+    state.v8Missing = false;
 
-    const [leadsR, planR, portR, ordR, accR, visR, setR, payR, revR] = await Promise.all([
+    const [leadsR, planR, portR, ordR, accR, visR, setR, payR, revR, blogR] = await Promise.all([
       sb.from('leads').select('*').order('created_at', { ascending: false }),
       sb.from('agency_plans').select('*').order('sort_order', { ascending: true }),
       sb.from('portfolio_items').select('*').order('sort_order', { ascending: true }),
@@ -182,6 +220,7 @@
       sb.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       sb.from('payment_reports').select('*').order('created_at', { ascending: false }),
       sb.from('revenue_ledger').select('*').order('recorded_at', { ascending: false }),
+      sb.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('id', { ascending: false }),
     ]);
 
     if (leadsR.error) state.error = leadsR.error.message;
@@ -218,6 +257,13 @@
       state.revenue = [];
     } else {
       state.revenue = revR.data || [];
+    }
+
+    if (blogR.error) {
+      state.v8Missing = true;
+      state.blog = [];
+    } else {
+      state.blog = blogR.data || [];
     }
 
     // Limpieza automática mensual segura (solo una vez cada 30 días, en solicitudes finalizadas/contacto > 30d)
@@ -274,7 +320,10 @@
         <div style="position:relative;z-index:2;width:min(100%,440px);">
           <div class="card" style="padding:36px;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
-              <strong style="font-size:1.25rem;color:var(--adm-text-strong);">Appex <span class="brand-studio">Studio</span></strong>
+              <div class="brand" style="cursor:default;">
+                <img class="brand-logo-img brand-login-logo" src="assets/images/${state.theme === 'dark' ? 'logo-light.png' : 'logo.png'}?v=20261236" alt="Appex Studio" />
+                <span style="font-size:1.22rem;color:var(--adm-text-strong);">Appex <span class="brand-studio">Studio</span></span>
+              </div>
               <button type="button" class="btn btn-outline btn-sm" id="loginThemeBtn">${state.theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</button>
             </div>
             <p class="kicker">Acceso privado</p>
@@ -289,7 +338,10 @@
               </div>
               <div class="field">
                 <label for="admPass">Contraseña</label>
-                <input id="admPass" name="password" type="password" class="input" required placeholder="••••••••" />
+                <div class="password-wrap">
+                  <input id="admPass" name="password" type="password" class="input" required placeholder="••••••••" />
+                  <button type="button" class="pwd-toggle-btn" id="admPassToggle" aria-label="Mostrar u ocultar contraseña" aria-pressed="false"></button>
+                </div>
               </div>
               <div id="loginErr"></div>
               <button type="submit" class="btn btn-primary btn-full" id="loginSubmitBtn">Entrar al panel</button>
@@ -298,6 +350,21 @@
           </div>
         </div>
       </div>`;
+
+    const eyeOpenSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const eyeOffSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+    const admPassInp = document.getElementById('admPass');
+    const admPassTog = document.getElementById('admPassToggle');
+    if (admPassInp && admPassTog) {
+      admPassTog.innerHTML = eyeOpenSvg;
+      admPassTog.onclick = () => {
+        const show = admPassInp.type === 'password';
+        admPassInp.type = show ? 'text' : 'password';
+        admPassTog.innerHTML = show ? eyeOffSvg : eyeOpenSvg;
+        admPassTog.setAttribute('aria-pressed', show ? 'true' : 'false');
+        admPassTog.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      };
+    }
 
     document.getElementById('loginThemeBtn').onclick = toggleTheme;
     document.getElementById('adminLoginForm').onsubmit = async (e) => {
@@ -349,7 +416,10 @@
         <div class="bg-band-scrim scrim-blue-deep"></div>
         <div style="position:relative;z-index:2;width:min(100%,440px);">
           <div class="card" style="padding:36px;text-align:center;">
-            <strong style="font-size:1.25rem;color:var(--adm-text-strong);display:block;margin-bottom:14px;">Appex <span class="brand-studio">Studio</span></strong>
+            <div class="brand" style="cursor:default;justify-content:center;margin-bottom:14px;">
+              <img class="brand-logo-img brand-login-logo" src="assets/images/${state.theme === 'dark' ? 'logo-light.png' : 'logo.png'}?v=20261236" alt="Appex Studio" />
+              <span style="font-size:1.22rem;color:var(--adm-text-strong);">Appex <span class="brand-studio">Studio</span></span>
+            </div>
             <h1 style="font-size:1.45rem;margin-bottom:10px;">Acceso restringido</h1>
             <p class="muted-text" style="font-size:0.9rem;line-height:1.55;margin-bottom:22px;">
               La cuenta <strong>${esc(email || 'actual')}</strong> no tiene permisos de administrador. Este panel es exclusivo para la dirección de Appex Studio.
@@ -424,6 +494,40 @@
       </div>`;
   }
 
+  function computeMergedIncome() {
+    const safeTs = (isoA, isoB) => {
+      const a = isoA ? new Date(isoA).getTime() : NaN;
+      if (!Number.isNaN(a)) return a;
+      const b = isoB ? new Date(isoB).getTime() : NaN;
+      return !Number.isNaN(b) ? b : Date.now();
+    };
+    const coveredIds = new Set();
+    const ledger = state.revenue.map((r) => {
+      if (r.payment_report_id) coveredIds.add(Number(r.payment_report_id));
+      return {
+        usd: Number(r.amount_usd || 0),
+        ves: Number(r.amount_ves || 0),
+        ts: safeTs(r.recorded_at, r.created_at),
+        ref: r.payment_ref,
+        name: r.client_name || r.client_email,
+        service: r.service_name,
+        days: Number(r.days_credited || 30),
+      };
+    });
+    const extraVerified = state.payments
+      .filter((p) => p.status === 'Verificado' && !coveredIds.has(Number(p.id)))
+      .map((p) => ({
+        usd: Number(p.amount_usd || 0),
+        ves: Number(p.amount_ves || 0),
+        ts: safeTs(p.reviewed_at, p.created_at),
+        ref: p.payment_ref,
+        name: p.client_name || p.client_email,
+        service: p.service_name,
+        days: Number(p.days_credited || 30),
+      }));
+    return [...ledger, ...extraVerified].sort((a, b) => b.ts - a.ts);
+  }
+
   function viewResumen() {
     const range = state.resumenRange || 'month';
     const startTs = getRangeStart(range);
@@ -432,10 +536,7 @@
     const filteredVisits = state.visits.filter((v) => new Date(v.visited_at).getTime() >= startTs);
     const uniqueVisitors = new Set(filteredVisits.map((v) => v.visitor_id)).size;
 
-    const incomeSource = state.revenue.length
-      ? state.revenue.map((r) => ({ usd: Number(r.amount_usd || 0), ves: Number(r.amount_ves || 0), ts: new Date(r.recorded_at).getTime(), ref: r.payment_ref, name: r.client_name || r.client_email, service: r.service_name, days: r.days_credited || 30 }))
-      : state.payments.filter((p) => p.status === 'Verificado').map((p) => ({ usd: Number(p.amount_usd || 0), ves: Number(p.amount_ves || 0), ts: new Date(p.reviewed_at || p.created_at).getTime(), ref: p.payment_ref, name: p.client_name || p.client_email, service: p.service_name, days: p.days_credited || 30 }));
-
+    const incomeSource = computeMergedIncome();
     const filteredIncome = incomeSource.filter((i) => i.ts >= startTs);
     const totalUsd = filteredIncome.reduce((s, i) => s + i.usd, 0);
     const totalVes = filteredIncome.reduce((s, i) => s + i.ves, 0);
@@ -532,8 +633,77 @@
   }
 
   function viewOrders() {
-    if (!state.orders.length) {
-      return `<div class="card"><p class="muted-text">Cuando un visitante solicite un Entorno Digital o servicio en la web, aparecerá aquí para que inicies desarrollo, marques concluido (arrancando los 30 días), envíes notificaciones, veas detalles, finalices/elimines o deshabilites la web.</p></div>`;
+    const pendingList = state.orders.filter((o) => isPendingRequest(o));
+    if (!pendingList.length) {
+      return `<div class="card"><p class="muted-text">No hay solicitudes nuevas pendientes de revisión. Cuando un cliente envíe un formulario desde la web, aparecerá aquí con sus datos e imagen de validación para <strong>Aceptar</strong> o <strong>Rechazar</strong>. Los proyectos ya aceptados están en <strong>Administrador de proyectos</strong>.</p></div>`;
+    }
+    return `
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Cliente y Servicio</th>
+              <th>Detalles</th>
+              <th>Imagen de validación</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${pendingList.map((o) => {
+              const imgUrl = safeUrl(o.validation_image_url, true);
+              const modeLabel = o.billing_mode === 'trial' ? 'Mes gratis (validación)' : o.billing_mode === 'pay' ? 'Pago Móvil inmediato' : o.billing_mode === 'project' ? 'Proyecto / Cotización' : 'Contacto';
+              return `
+                <tr>
+                  <td>
+                    <strong class="strong-text">${esc(o.client_name)}</strong>
+                    <div class="muted-text" style="font-size:0.78rem;">${esc(o.client_email)}</div>
+                    ${o.phone ? `<div class="muted-text tabular" style="font-size:0.76rem;">Tel: ${esc(o.phone)}</div>` : ''}
+                    ${o.doc_id ? `<div class="muted-text tabular" style="font-size:0.75rem;">CI/RIF: ${esc(o.doc_id)}</div>` : ''}
+                    ${o.company ? `<div class="muted-text" style="font-size:0.75rem;">Marca: ${esc(o.company)}</div>` : ''}
+                  </td>
+                  <td style="font-size:0.8rem;max-width:260px;">
+                    <strong class="strong-text">${esc(o.service_name)}</strong>
+                    <div class="muted-text" style="font-size:0.75rem;">${esc(modeLabel)}${Number(o.amount_usd || 0) > 0 ? ' · $' + Number(o.amount_usd).toFixed(2) + ' USD' : ''}</div>
+                    ${o.payment_ref ? `<div class="tabular" style="font-size:0.75rem;">Ref: <strong>${esc(o.payment_ref)}</strong></div>` : ''}
+                    ${o.details ? `<div class="muted-text" style="font-size:0.74rem;margin-top:4px;word-break:break-word;">${esc(o.details.slice(0, 140))}${o.details.length > 140 ? '…' : ''}</div>` : ''}
+                    ${o.rejection_reason ? `<div style="font-size:0.74rem;color:#b91c1c;margin-top:4px;">Motivo rechazo: ${esc(o.rejection_reason)}</div>` : ''}
+                  </td>
+                  <td>
+                    ${imgUrl
+                      ? `<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
+                          <img src="${esc(imgUrl)}" alt="Validación ${esc(o.client_name)}" class="receipt-thumb" data-view-valimg="${o.id}" />
+                          <button type="button" class="btn btn-outline btn-sm" data-del-valimg="${o.id}">Eliminar imagen</button>
+                        </div>`
+                      : `<span class="muted-text" style="font-size:0.76rem;">${o.validation_image_deleted ? 'Imagen eliminada' : 'Sin imagen adjunta'}</span>`}
+                  </td>
+                  <td>
+                    <span class="${statusCls(o.status, false)}">${esc(o.status)}</span>
+                    <div class="muted-text tabular" style="font-size:0.72rem;margin-top:4px;">${esc(fmtDate(o.created_at))}</div>
+                  </td>
+                  <td>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <button type="button" class="btn btn-outline btn-sm" data-ord-detail="${o.id}">Ver detalles</button>
+                      ${o.status !== 'Rechazada' ? `
+                        <button type="button" class="btn btn-primary btn-sm" data-req-accept="${o.id}">Aceptar solicitud</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-req-reject="${o.id}">Rechazar</button>
+                      ` : `
+                        <button type="button" class="btn btn-primary btn-sm" data-req-accept="${o.id}">Aceptar de todos modos</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-ord-end="${o.id}">Eliminar</button>
+                      `}
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function viewProyectos() {
+    const projectList = state.orders.filter((o) => !isPendingRequest(o));
+    if (!projectList.length) {
+      return `<div class="card"><p class="muted-text">Aún no hay proyectos aceptados. Ve a la pestaña <strong>Solicitudes</strong> y pulsa <strong>Aceptar solicitud</strong> para mover un proyecto aquí junto con el conteo de 30+5 días y todas sus acciones.</p></div>`;
     }
     return `
       <div class="table-wrap">
@@ -548,12 +718,12 @@
             </tr>
           </thead>
           <tbody>
-            ${state.orders.map((o) => {
+            ${projectList.map((o) => {
               const left = daysLeft(o.due_at);
               const gLeft = daysLeft(o.grace_until);
               let cycle = 'Pendiente de entrega';
               if (o.completed_at) {
-                if (left > 0) cycle = 'Entregado ' + fmtDate(o.completed_at) + ' · ' + left + ' d restantes';
+                if (left > 0) cycle = 'Desplegado ' + fmtDate(o.completed_at) + ' · ' + left + ' d restantes';
                 else if (gLeft !== null && gLeft >= 0) cycle = 'Gracia: ' + gLeft + ' d restantes';
                 else cycle = 'Vencido (' + fmtDate(o.grace_until) + ')';
               }
@@ -577,7 +747,7 @@
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
                       <button type="button" class="btn btn-outline btn-sm" data-ord-detail="${o.id}">Ver detalles</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-dev="${o.id}">En desarrollo</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-ord-done="${o.id}">Concluir (30d)</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-ord-done="${o.id}">Desplegado</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-msg="${o.id}">Notificar</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-cfg="${o.id}">Web</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ord-guard="${o.id}">Código bloqueo</button>
@@ -598,10 +768,37 @@
     if (state.v4Missing) {
       return `<div class="alert alert-warn">Ejecuta <strong>supabase/schema_v4.sql</strong> en tu SQL Editor de Supabase para recibir y verificar comprobantes de Pago Móvil desde el chatbot de Soporte Técnico.</div>`;
     }
+    const monthStart = getRangeStart('month');
+    const monthIncome = computeMergedIncome().filter((i) => i.ts >= monthStart);
+    const monthUsd = monthIncome.reduce((s, i) => s + i.usd, 0);
+    const monthVes = monthIncome.reduce((s, i) => s + i.ves, 0);
+    const pendingCount = state.payments.filter((p) => p.status === 'Pendiente').length;
+    const verifiedCount = state.payments.filter((p) => p.status === 'Verificado').length;
+
+    const kpiStrip = `
+      <div class="kpi-grid" style="margin-bottom:18px;">
+        <div class="kpi-card">
+          <span>Dinero recaudado este mes (USD)</span>
+          <strong class="tabular" style="color:#15803d;">$${monthUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small class="muted-text">${monthIncome.length} pago(s) verificado(s) este mes</small>
+        </div>
+        <div class="kpi-card">
+          <span>Recaudado este mes (Bs.)</span>
+          <strong class="tabular" style="color:var(--adm-accent);">Bs. ${monthVes.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <small class="muted-text">Suma automática al verificar cada pago</small>
+        </div>
+        <div class="kpi-card">
+          <span>Pendientes por verificar</span>
+          <strong class="tabular" style="color:${pendingCount > 0 ? '#b45309' : 'var(--adm-text-strong)'};">${pendingCount}</strong>
+          <small class="muted-text">${verifiedCount} verificado(s) en total</small>
+        </div>
+      </div>`;
+
     if (!state.payments.length) {
-      return `<div class="card"><p class="muted-text">Aún no hay comprobantes de pago enviados desde Soporte Técnico o la pestaña Pagos y Saldo. Cuando un cliente reporte su Pago Móvil y suba la captura, aparecerá aquí para que lo verifiques.</p></div>`;
+      return `${kpiStrip}<div class="card"><p class="muted-text">Aún no hay comprobantes de pago enviados desde Soporte Técnico o la pestaña Pagos. Cuando un cliente reporte su Pago Móvil y suba la captura, aparecerá aquí para que lo verifiques.</p></div>`;
     }
     return `
+      ${kpiStrip}
       <div class="table-wrap">
         <table class="data-table">
           <thead>
@@ -696,18 +893,22 @@
   }
 
   function viewPlans() {
+    const legacyKeys = new Set(['essential', 'pro', 'enterprise']);
     return `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
         <p class="muted-text" style="font-size:0.9rem;">
-          Todo lo que edites aquí actualiza <strong>en tiempo real el carrusel de Entornos Digitales</strong> en la web principal.
+          Cada tarjeta que edites aquí se actualiza <strong>1:1 en vivo en el carrusel y catálogo</strong> de la web principal. Si ves planes antiguos (Essential, Pro, Enterprise) puedes editarlos o borrarlos.
         </p>
         <button type="button" class="btn btn-primary btn-sm" id="addPlanBtn">+ Agregar plan al carrusel</button>
       </div>
       <div class="grid-3">
-        ${state.plans.map((p) => `
+        ${state.plans.map((p) => {
+          const isLegacy = legacyKeys.has(String(p.plan_key || ''));
+          return `
           <article class="card" style="display:flex;flex-direction:column;">
-            <div class="meta-line">
+            <div class="meta-line" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
               <span style="color:var(--adm-accent);font-weight:600;">${esc(p.slots_label || 'Cupos abiertos')}</span>
+              <span class="${isLegacy ? 'status-warn' : 'status-ok'}" style="font-size:0.72rem;font-weight:700;">${isLegacy ? 'Antiguo · Visible' : 'En web'}</span>
             </div>
             <h3 style="margin-top:8px;font-size:1.18rem;">${esc(p.name)}</h3>
             <p class="muted-text" style="font-size:0.84rem;margin-top:6px;">${esc(p.tagline)}</p>
@@ -717,7 +918,8 @@
               <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-plan="${p.id}">Editar</button>
               <button type="button" class="btn btn-danger btn-sm" data-del-plan="${p.id}">Borrar</button>
             </div>
-          </article>`).join('')}
+          </article>`;
+        }).join('')}
       </div>`;
   }
 
@@ -790,6 +992,31 @@
               </article>`;
           }).join('')}
         </div>` : `<div class="card"><p class="muted-text">Aún no has cargado proyectos reales. Pulsa <strong>+ Agregar proyecto</strong> para publicar tus primeros trabajos en la web.</p></div>`}`;
+  }
+
+  function viewBlog() {
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+        <p class="muted-text" style="font-size:0.88rem;">
+          Publica, edita o elimina artículos. Todo cambio se refleja automáticamente en la pestaña <strong>Blog</strong> del sitio web.
+        </p>
+        <button type="button" class="btn btn-primary btn-sm" id="addBlogBtn" ${state.v8Missing ? 'disabled' : ''}>+ Nuevo artículo</button>
+      </div>
+      ${state.v8Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v8_blog.sql</strong> en tu SQL Editor de Supabase para crear la tabla de artículos y habilitar agregar, editar y borrar blogs desde aquí.</div>` : ''}
+      ${state.blog.length ? `
+        <div class="grid-3">
+          ${state.blog.map((post) => `
+            <article class="card" style="display:flex;flex-direction:column;">
+              <small class="muted-text">${esc(post.category || 'Sistemas Digitales')} · ${esc(post.published_date || '')} · ${esc(post.read_time || '4 min')}</small>
+              <h3 style="margin-top:6px;font-size:1.06rem;line-height:1.35;">${esc(post.title)}</h3>
+              <p class="muted-text" style="font-size:0.84rem;margin-top:8px;flex:1;line-height:1.5;">${esc(post.excerpt)}</p>
+              <div style="display:flex;gap:8px;margin-top:14px;">
+                <button type="button" class="btn btn-outline btn-sm" style="flex:1;" data-edit-blog="${post.id}">Editar</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-blog="${post.id}">Borrar</button>
+              </div>
+            </article>
+          `).join('')}
+        </div>` : `<div class="card"><p class="muted-text">${state.v8Missing ? 'Primero ejecuta la migración SQL indicada arriba para administrar los artículos.' : 'Aún no hay artículos en la base de datos. Pulsa <strong>+ Nuevo artículo</strong> para publicar el primero.'}</p></div>`}`;
   }
 
   function buildInlineGuardScript(slug, webOrigin) {
@@ -909,9 +1136,9 @@
             Para obtener el código personalizado exacto de cada cliente (Web y Android Kotlin) y comprobar su estado real en Supabase, ve a <strong>Solicitudes → Código bloqueo</strong>.
           </p>
           <div style="border-top:1px solid var(--adm-border);padding-top:12px;">
-            <strong class="strong-text" style="font-size:0.84rem;">¿Dónde colocar tu logo?</strong>
+            <strong class="strong-text" style="font-size:0.84rem;">Logotipos oficiales activos</strong>
             <p class="muted-text" style="font-size:0.82rem;margin-top:4px;">
-              Guarda tu imagen en la carpeta <code>assets/images/logo.png</code> y la web de <strong>Appex Studio</strong> la mostrará automáticamente en cabecera, menú y pie de página.
+              Emblema oscuro (<code>logo.png</code>) en cabecera, menú, favicon y acceso claro; emblema claro (<code>logo-light.png</code>) en barra lateral y modo oscuro; logotipo horizontal (<code>logo-wordmark-light.png</code>) en el pie de página.
             </p>
           </div>
         </div>
@@ -923,24 +1150,30 @@
     if (!state.user) { renderLogin(); return; }
 
     const pendingPayments = state.payments.filter((p) => p.status === 'Pendiente').length;
+    const pendingRequestsCount = state.orders.filter((o) => isPendingRequest(o) && o.status !== 'Rechazada').length;
+    const activeProjectsCount = state.orders.filter((o) => !isPendingRequest(o)).length;
     const titles = {
       resumen: 'Resumen en tiempo real',
-      orders: 'Solicitudes y Ciclo 30+5',
+      orders: 'Solicitudes recibidas',
+      proyectos: 'Administrador de proyectos',
       payments: 'Pagos y Comprobantes',
-      accounts: 'Clientes registrados',
+      accounts: 'Clientes',
       plans: 'Carrusel y Planes',
       leads: 'Leads y Contactos',
       portfolio: 'Portafolio real (Multi-imagen)',
+      blog: 'Blog y artículos',
       settings: 'Tasa Bs., Pago Móvil y Bloqueo',
     };
 
     let body = '';
     if (state.tab === 'orders') body = viewOrders();
+    else if (state.tab === 'proyectos') body = viewProyectos();
     else if (state.tab === 'payments') body = viewPayments();
     else if (state.tab === 'accounts') body = viewAccounts();
     else if (state.tab === 'plans') body = viewPlans();
     else if (state.tab === 'leads') body = viewLeads();
     else if (state.tab === 'portfolio') body = viewPortfolio();
+    else if (state.tab === 'blog') body = viewBlog();
     else if (state.tab === 'settings') body = viewSettings();
     else body = viewResumen();
 
@@ -948,15 +1181,17 @@
       <div class="admin-shell">
         <aside class="admin-side">
           <div class="brand">
-            <img class="brand-logo-img" src="assets/images/logo.png" alt="" onerror="this.style.display='none';" />
+            <img class="brand-logo-img" id="adminSideLogo" src="assets/images/logo-light.png?v=20261236" alt="Appex Studio" />
             <span>Appex <span class="brand-studio">Studio</span></span>
           </div>
           <button type="button" class="admin-nav-btn ${state.tab === 'resumen' ? 'active' : ''}" data-tab="resumen">Resumen y visitas</button>
-          <button type="button" class="admin-nav-btn ${state.tab === 'orders' ? 'active' : ''}" data-tab="orders">Solicitudes (${state.orders.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'orders' ? 'active' : ''}" data-tab="orders">Solicitudes${pendingRequestsCount > 0 ? ' (' + pendingRequestsCount + ' pend.)' : ''}</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'proyectos' ? 'active' : ''}" data-tab="proyectos">Administrador de proyectos (${activeProjectsCount})</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'payments' ? 'active' : ''}" data-tab="payments">Pagos${pendingPayments > 0 ? ' (' + pendingPayments + ' pend.)' : ' (' + state.payments.length + ')'}</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'accounts' ? 'active' : ''}" data-tab="accounts">Clientes (${state.accounts.length})</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'plans' ? 'active' : ''}" data-tab="plans">Carrusel y Planes</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'portfolio' ? 'active' : ''}" data-tab="portfolio">Portafolio (${state.portfolio.length})</button>
+          <button type="button" class="admin-nav-btn ${state.tab === 'blog' ? 'active' : ''}" data-tab="blog">Blog (${state.blog.length})</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">Tasa Bs. y Bloqueo</button>
           <button type="button" class="admin-nav-btn ${state.tab === 'leads' ? 'active' : ''}" data-tab="leads">Leads (${state.leads.length})</button>
           <div style="margin-top:auto;padding-top:18px;display:flex;flex-direction:column;gap:8px;">
@@ -983,6 +1218,7 @@
           ${state.v3Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v3.sql</strong> en tu SQL Editor de Supabase para guardar la tasa USD→Bs, Pago Móvil, portafolio multi-imagen con link real y bloqueo automático Web/Android.</div>` : ''}
           ${state.v4Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v4.sql</strong> en tu SQL Editor de Supabase para recibir comprobantes de pago en la sección <strong>Pagos</strong> desde el chatbot de Soporte Técnico.</div>` : ''}
           ${state.v5Missing ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v5.sql</strong> en tu SQL Editor de Supabase para conservar ingresos USD/Bs. permanentes al borrar capturas, saldo a favor, doble pago automático y limpieza mensual (+30 días).</div>` : ''}
+          ${state.v8Missing && state.tab !== 'blog' ? `<div class="alert alert-warn" style="margin-bottom:16px;">Ejecuta <strong>supabase/schema_v8_blog.sql</strong> en tu SQL Editor de Supabase para activar la gestión del <strong>Blog</strong>.</div>` : ''}
           ${state.error ? `<div class="alert alert-error" style="margin-bottom:16px;">${esc(state.error)}</div>` : ''}
           ${state.notice ? `<div class="alert alert-ok" style="margin-bottom:16px;">${esc(state.notice)}</div>` : ''}
 
@@ -1035,15 +1271,21 @@
             <input type="checkbox" name="featured" ${plan && plan.featured ? 'checked' : ''} />
             <span>Marcar como plan destacado en el carrusel</span>
           </label>
+          <div id="pfErr" class="full"></div>
           <div class="full" style="display:flex;justify-content:flex-end;gap:8px;">
             <button type="button" class="btn btn-outline btn-sm" id="pfCancel">Cancelar</button>
-            <button type="submit" class="btn btn-primary btn-sm">Guardar cambios en vivo</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="pfSaveBtn">Guardar cambios en vivo</button>
           </div>
         </form>`,
     });
     document.getElementById('pfCancel').onclick = closeModal;
     document.getElementById('planForm').onsubmit = async (e) => {
       e.preventDefault();
+      const errEl = document.getElementById('pfErr');
+      const saveBtn = document.getElementById('pfSaveBtn');
+      if (errEl) errEl.innerHTML = '';
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Guardando...'; }
+
       const fd = new FormData(e.target);
       const price = Math.max(0, Number(fd.get('monthly_price')) || 0);
       const payload = {
@@ -1057,14 +1299,28 @@
         subadmins: Math.max(1, Number(fd.get('subadmins')) || 3),
         features: String(fd.get('features') || '').trim(),
         featured: Boolean(fd.get('featured')),
+        updated_at: new Date().toISOString(),
       };
+      const baseSlug = 'entorno-' + slugify(payload.name);
+      const uniqueSlug = state.plans.some((x) => x.plan_key === baseSlug)
+        ? baseSlug + '-' + Date.now().toString(36).slice(-4)
+        : baseSlug;
+
       const res = plan
-        ? await sb.from('agency_plans').update(payload).eq('id', plan.id)
-        : await sb.from('agency_plans').insert([{ ...payload, plan_key: 'entorno-' + slugify(payload.name), sort_order: state.plans.length + 1 }]);
-      if (res.error) { state.error = res.error.message; render(); return; }
+        ? await sb.from('agency_plans').update(payload).eq('id', plan.id).select('id')
+        : await sb.from('agency_plans').insert([{ ...payload, plan_key: uniqueSlug, sort_order: state.plans.length + 1 }]).select('id');
+
+      if (res.error || !res.data || !res.data.length) {
+        const msg = res.error
+          ? res.error.message
+          : 'No se pudo guardar el cambio (verifica que tu cuenta esté autorizada en public.admin_users).';
+        if (errEl) errEl.innerHTML = `<div class="alert alert-error">${esc(msg)}</div>`;
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Guardar cambios en vivo'; }
+        return;
+      }
       closeModal();
       await loadAll();
-      toast('Carrusel actualizado en vivo.');
+      toast('Plan actualizado en vivo en la web.');
     };
   }
 
@@ -1350,6 +1606,86 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
     };
   }
 
+  function openBlogModal(post = null) {
+    const todayStr = new Date().toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    openModal({
+      title: post ? 'Editar artículo del blog' : 'Nuevo artículo del blog',
+      desc: 'Separa los párrafos con una línea en blanco para una lectura limpia.',
+      size: 'lg',
+      bodyHtml: `
+        <form id="blogForm" class="form-grid">
+          <div class="field form-full">
+            <label for="bfTitle">Título del artículo *</label>
+            <input id="bfTitle" name="title" class="input" required value="${esc(post ? post.title : '')}" placeholder="Ej: Cómo automatizar cotizaciones en tu negocio" />
+          </div>
+          <div class="field">
+            <label for="bfCategory">Categoría *</label>
+            <input id="bfCategory" name="category" class="input" required value="${esc(post ? post.category : 'Sistemas Digitales')}" placeholder="Sistemas Digitales" />
+          </div>
+          <div class="field">
+            <label for="bfDate">Fecha publicada</label>
+            <input id="bfDate" name="published_date" class="input" value="${esc(post ? post.published_date : todayStr)}" placeholder="05/01/2027" />
+          </div>
+          <div class="field">
+            <label for="bfRead">Tiempo de lectura</label>
+            <input id="bfRead" name="read_time" class="input" value="${esc(post ? post.read_time : '4 min')}" placeholder="4 min" />
+          </div>
+          <div class="field">
+            <label for="bfOrder">Orden (menor sale primero)</label>
+            <input id="bfOrder" name="sort_order" type="number" min="0" class="input tabular" value="${esc(post ? (post.sort_order ?? 1) : state.blog.length + 1)}" />
+          </div>
+          <div class="field form-full">
+            <label for="bfExcerpt">Resumen corto (tarjeta) *</label>
+            <textarea id="bfExcerpt" name="excerpt" class="textarea" rows="2" required placeholder="Breve descripción que se ve en la tarjeta del blog...">${esc(post ? post.excerpt : '')}</textarea>
+          </div>
+          <div class="field form-full">
+            <label for="bfContent">Contenido completo del artículo *</label>
+            <textarea id="bfContent" name="content" class="textarea" rows="7" required placeholder="Escribe el artículo completo. Deja una línea en blanco entre párrafos.">${esc(post ? post.content : '')}</textarea>
+          </div>
+          <div class="form-full" id="bfErr"></div>
+          <div class="form-full" style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" class="btn btn-outline btn-sm" id="bfCancel">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">${post ? 'Guardar cambios' : 'Publicar artículo'}</button>
+          </div>
+        </form>`,
+    });
+    document.getElementById('bfCancel').onclick = closeModal;
+    document.getElementById('blogForm').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const errBox = document.getElementById('bfErr');
+      errBox.innerHTML = '';
+      const fd = new FormData(ev.currentTarget);
+      const title = String(fd.get('title') || '').trim();
+      const excerpt = String(fd.get('excerpt') || '').trim();
+      const content = String(fd.get('content') || '').trim();
+      if (!title || !excerpt || !content) {
+        errBox.innerHTML = '<div class="alert alert-error">Completa título, resumen y contenido.</div>';
+        return;
+      }
+      const payload = {
+        title,
+        category: String(fd.get('category') || 'Sistemas Digitales').trim() || 'Sistemas Digitales',
+        published_date: String(fd.get('published_date') || todayStr).trim() || todayStr,
+        read_time: String(fd.get('read_time') || '4 min').trim() || '4 min',
+        sort_order: Math.max(0, Number(fd.get('sort_order') || 0)),
+        excerpt,
+        content,
+        updated_at: new Date().toISOString(),
+      };
+      const slug = slugify(title) + '-' + Date.now().toString(36);
+      const { data: savedRows, error: saveErr } = post
+        ? await sb.from('blog_posts').update(payload).eq('id', post.id).select('id')
+        : await sb.from('blog_posts').insert([{ ...payload, slug }]).select('id');
+      if (saveErr || !savedRows || !savedRows.length) {
+        errBox.innerHTML = `<div class="alert alert-error">${esc(saveErr ? saveErr.message : 'No se pudo guardar el artículo (revisa permisos de admin en Supabase).')}</div>`;
+        return;
+      }
+      closeModal();
+      await loadAll();
+      toast(post ? 'Artículo actualizado y sincronizado.' : 'Artículo publicado en el Blog.');
+    };
+  }
+
   function bindEvents() {
     document.querySelectorAll('[data-tab]').forEach((b) => {
       b.onclick = () => { state.tab = b.getAttribute('data-tab'); render(); };
@@ -1369,9 +1705,186 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
     });
     document.querySelectorAll('[data-del-plan]').forEach((b) => {
       b.onclick = async () => {
-        await sb.from('agency_plans').delete().eq('id', Number(b.getAttribute('data-del-plan')));
+        const pid = Number(b.getAttribute('data-del-plan'));
+        const { data: delRows, error: delErr } = await sb.from('agency_plans').delete().eq('id', pid).select('id');
+        if (delErr || !delRows || !delRows.length) {
+          state.error = delErr ? delErr.message : 'No se pudo eliminar el plan (revisa permisos en public.admin_users).';
+          render();
+          return;
+        }
         await loadAll();
         toast('Plan eliminado del carrusel.');
+      };
+    });
+
+    const sideLogo = document.getElementById('adminSideLogo');
+    if (sideLogo) {
+      sideLogo.addEventListener('error', () => { sideLogo.style.display = 'none'; });
+      if (sideLogo.complete && sideLogo.naturalWidth === 0) sideLogo.style.display = 'none';
+    }
+
+    // Solicitudes: ver/eliminar imagen de validación, aceptar y rechazar
+    document.querySelectorAll('[data-view-valimg]').forEach((img) => {
+      img.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(img.getAttribute('data-view-valimg')));
+        const url = o ? safeUrl(o.validation_image_url, true) : '';
+        if (!o || !url) return;
+        openModal({
+          title: 'Imagen de validación · ' + o.client_name,
+          desc: o.service_name + (o.payment_ref ? ' · Ref. ' + o.payment_ref : ''),
+          size: 'lg',
+          bodyHtml: `<img src="${esc(url)}" alt="Imagen de validación" class="receipt-preview-lg" />`,
+          footHtml: `
+            <button type="button" class="btn btn-danger btn-sm" id="viDelBtn">Eliminar imagen</button>
+            <button type="button" class="btn btn-primary btn-sm" id="viCloseBtn">Cerrar</button>`,
+        });
+        document.getElementById('viCloseBtn').onclick = closeModal;
+        document.getElementById('viDelBtn').onclick = async () => {
+          closeModal();
+          const upd = { validation_image_url: '', validation_image_deleted: true, updated_at: new Date().toISOString() };
+          const { error } = await sb.from('client_orders').update(upd).eq('id', o.id);
+          if (error) {
+            state.error = /validation_image/i.test(error.message || '')
+              ? 'Ejecuta supabase/schema_v7_workflow.sql en Supabase para borrar imágenes de validación.'
+              : error.message;
+            render();
+            return;
+          }
+          await loadAll();
+          toast('Imagen de validación eliminada.');
+        };
+      };
+    });
+
+    document.querySelectorAll('[data-del-valimg]').forEach((b) => {
+      b.onclick = async () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-del-valimg')));
+        if (!o) return;
+        const { error } = await sb.from('client_orders').update({
+          validation_image_url: '',
+          validation_image_deleted: true,
+          updated_at: new Date().toISOString(),
+        }).eq('id', o.id);
+        if (error) {
+          state.error = /validation_image/i.test(error.message || '')
+            ? 'Ejecuta supabase/schema_v7_workflow.sql en Supabase para borrar imágenes de validación.'
+            : error.message;
+          render();
+          return;
+        }
+        await loadAll();
+        toast('Imagen de validación eliminada.');
+      };
+    });
+
+    document.querySelectorAll('[data-req-accept]').forEach((b) => {
+      b.onclick = async () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-req-accept')));
+        if (!o) return;
+        const nowIso = new Date().toISOString();
+        const upd = {
+          status: 'Aceptada',
+          accepted_at: nowIso,
+          rejection_reason: '',
+          updated_at: nowIso,
+        };
+        let { data, error } = await sb.from('client_orders').update(upd).eq('id', o.id).select('id');
+        if (error && /accepted_at|rejection_reason/i.test(error.message || '')) {
+          const retry = await sb.from('client_orders').update({ status: 'Aceptada', updated_at: nowIso }).eq('id', o.id).select('id');
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error || !data || !data.length) {
+          state.error = error ? error.message : 'No se pudo aceptar la solicitud (verifica public.admin_users).';
+          render();
+          return;
+        }
+
+        // Asegurar que los datos del cliente aparezcan automáticamente en la pestaña Clientes
+        if (o.user_id) {
+          try {
+            await sb.from('client_accounts').upsert([{
+              user_id: o.user_id,
+              email: o.client_email || '',
+              full_name: o.client_name || '',
+              phone: o.phone || '',
+              company: o.company || '',
+              doc_id: o.doc_id || '',
+              updated_at: nowIso,
+            }], { onConflict: 'user_id' });
+          } catch {}
+        }
+
+        try {
+          await sendNotification({
+            user_id: o.user_id,
+            client_email: o.client_email,
+            order_id: o.id,
+            title: 'Tu solicitud fue aceptada',
+            message: '¡Buenas noticias! Aceptamos tu solicitud de "' + o.service_name + '". Tu proyecto ya está en nuestro Administrador de proyectos.',
+            kind: 'success',
+          });
+        } catch {}
+
+        await loadAll();
+        toast('Solicitud aceptada: cliente registrado en Clientes y proyecto movido a Administrador de proyectos.');
+      };
+    });
+
+    document.querySelectorAll('[data-req-reject]').forEach((b) => {
+      b.onclick = () => {
+        const o = state.orders.find((x) => x.id === Number(b.getAttribute('data-req-reject')));
+        if (!o) return;
+        openModal({
+          title: 'Rechazar solicitud',
+          desc: o.client_name + ' · ' + o.service_name,
+          size: 'sm',
+          bodyHtml: `
+            <form id="rejectReqForm" style="display:flex;flex-direction:column;gap:12px;">
+              <div class="field">
+                <label for="rejReason">Motivo (opcional, se notificará al cliente)</label>
+                <textarea id="rejReason" name="reason" class="textarea" rows="3" placeholder="Ej. La foto de validación no se distingue claramente."></textarea>
+              </div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;">
+                <button type="button" class="btn btn-outline btn-sm" id="rejCancel">Cancelar</button>
+                <button type="submit" class="btn btn-danger btn-sm">Confirmar rechazo</button>
+              </div>
+            </form>`,
+        });
+        document.getElementById('rejCancel').onclick = closeModal;
+        document.getElementById('rejectReqForm').onsubmit = async (e) => {
+          e.preventDefault();
+          const reason = String(new FormData(e.target).get('reason') || '').trim();
+          closeModal();
+          const nowIso = new Date().toISOString();
+          let { data, error } = await sb.from('client_orders').update({
+            status: 'Rechazada',
+            rejection_reason: reason,
+            updated_at: nowIso,
+          }).eq('id', o.id).select('id');
+          if (error && /rejection_reason/i.test(error.message || '')) {
+            const retry = await sb.from('client_orders').update({ status: 'Rechazada', updated_at: nowIso }).eq('id', o.id).select('id');
+            data = retry.data;
+            error = retry.error;
+          }
+          if (error || !data || !data.length) {
+            state.error = error ? error.message : 'No se pudo rechazar la solicitud.';
+            render();
+            return;
+          }
+          try {
+            await sendNotification({
+              user_id: o.user_id,
+              client_email: o.client_email,
+              order_id: o.id,
+              title: 'Solicitud rechazada',
+              message: 'No pudimos aprobar tu solicitud de "' + o.service_name + '".' + (reason ? ' Motivo: ' + reason : ' Contáctanos por Soporte Técnico para revisarla.'),
+              kind: 'warn',
+            });
+          } catch {}
+          await loadAll();
+          toast('Solicitud marcada como rechazada y cliente notificado.');
+        };
       };
     });
 
@@ -1426,13 +1939,13 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
         try {
           await sendNotification({
             user_id: o.user_id, client_email: o.client_email, order_id: o.id,
-            title: 'Proyecto concluido · Inicia conteo de 30 días',
-            message: 'Tu servicio "' + o.service_name + '" fue entregado el ' + fmtDate(completed) + '. Tu próximo corte es el ' + fmtDate(due) + ' (+5 días de gracia hasta ' + fmtDate(grace) + ').',
+            title: 'Proyecto desplegado · Inicia conteo de 30 días',
+            message: 'Tu servicio "' + o.service_name + '" fue desplegado el ' + fmtDate(completed) + '. Tu próximo corte es el ' + fmtDate(due) + ' (+5 días de gracia hasta ' + fmtDate(grace) + ').',
             kind: 'success',
           });
         } catch {}
         await loadAll();
-        toast('Proyecto concluido: inició el conteo real de 30 días + 5 de gracia.');
+        toast('Proyecto desplegado: inició el conteo real de 30 días + 5 de gracia.');
       };
     });
 
@@ -1590,7 +2103,7 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
               <div><strong>Teléfono:</strong> ${esc(o.phone || '—')} · <strong>Cédula/RIF:</strong> ${esc(o.doc_id || '—')}</div>
               <div><strong>Marca / Empresa:</strong> ${esc(o.company || '—')}</div>
               <div><strong>Estado:</strong> ${o.site_disabled ? 'Deshabilitada (bloqueada)' : esc(o.status)}</div>
-              <div><strong>Monto mensual / base:</strong> $${Number(o.amount_usd || 0).toFixed(2)} USD · <strong>Saldo a favor:</strong> $${Number(o.balance_usd || 0).toFixed(2)} USD</div>
+              <div><strong>Monto mensual / base:</strong> $${resolveOrderBasePrice(o).toFixed(2)} USD · <strong>Saldo a favor:</strong> $${Number(o.balance_usd || 0).toFixed(2)} USD</div>
               <div><strong>Referencia Pago Móvil:</strong> ${esc(o.payment_ref || '—')}</div>
               <div><strong>Creada:</strong> ${esc(fmtDate(o.created_at))} · <strong>Entregada:</strong> ${esc(fmtDate(o.completed_at))}</div>
               <div><strong>Vence:</strong> ${esc(fmtDate(o.due_at))} · <strong>Fin de gracia:</strong> ${esc(fmtDate(o.grace_until))}</div>
@@ -1789,6 +2302,25 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
       b.onclick = () => openPortModal(state.portfolio.find((p) => p.id === Number(b.getAttribute('data-edit-port'))));
     });
 
+    const addBlogBtn = document.getElementById('addBlogBtn');
+    if (addBlogBtn) addBlogBtn.onclick = () => openBlogModal(null);
+    document.querySelectorAll('[data-edit-blog]').forEach((b) => {
+      b.onclick = () => openBlogModal(state.blog.find((p) => p.id === Number(b.getAttribute('data-edit-blog'))));
+    });
+    document.querySelectorAll('[data-del-blog]').forEach((b) => {
+      b.onclick = async () => {
+        const bid = Number(b.getAttribute('data-del-blog'));
+        const { data: delRows, error: delErr } = await sb.from('blog_posts').delete().eq('id', bid).select('id');
+        if (delErr || !delRows || !delRows.length) {
+          state.error = delErr ? delErr.message : 'No se pudo eliminar el artículo (revisa permisos en public.admin_users).';
+          render();
+          return;
+        }
+        await loadAll();
+        toast('Artículo eliminado del Blog.');
+      };
+    });
+
     // Payment verification handlers (Pagos tab + doble pago automático + borrado de captura)
     document.querySelectorAll('[data-view-receipt]').forEach((img) => {
       img.onclick = () => {
@@ -1810,7 +2342,8 @@ suspend fun checkAppexLock(slug: String = "${slug}"): Boolean = withContext(Disp
         const p = state.payments.find((x) => x.id === Number(b.getAttribute('data-pay-approve')));
         if (!p) return;
         const linkedOrder = p.order_id ? state.orders.find((x) => x.id === p.order_id) : null;
-        const planPrice = linkedOrder && Number(linkedOrder.amount_usd || 0) > 0 ? Number(linkedOrder.amount_usd) : Math.max(1, Number(p.amount_usd || 5));
+        const resolvedBase = linkedOrder ? resolveOrderBasePrice(linkedOrder) : 0;
+        const planPrice = resolvedBase > 0 ? resolvedBase : Math.max(1, Number(p.amount_usd || 5));
         const paidUsd = Number(p.amount_usd || 0);
         const monthsCredited = paidUsd + 0.01 >= planPrice ? Math.floor((paidUsd + 0.01) / planPrice) : 0;
         const daysCredited = monthsCredited * 30;

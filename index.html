@@ -15,21 +15,15 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" type="image/png" href="assets/images/logo.png" />
-    <link rel="stylesheet" href="css/styles.css?v=20261231" />
+    <link rel="icon" type="image/png" href="assets/images/logo.png?v=20261236" />
+    <link rel="stylesheet" href="css/styles.css?v=20261240" />
   </head>
   <body>
     <!-- Cabecera limpia de 3 zonas (Marca · Navegación · Acciones) -->
     <header class="site-header" id="siteHeader">
       <div class="container header-inner">
         <button type="button" class="brand" data-nav="inicio" aria-label="Appex Studio Inicio">
-          <img class="brand-logo-img" src="assets/images/logo.png" alt="Logo Appex Studio" />
-          <span class="brand-mark brand-mark-fallback" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3L20 19H16.2L12 10.2L7.8 19H4L12 3Z" fill="currentColor" />
-              <path d="M9.4 16H14.6L12 20.5L9.4 16Z" fill="#93C5FD" />
-            </svg>
-          </span>
+          <img class="brand-logo-img" src="assets/images/logo.png?v=20261236" alt="Logo Appex Studio" />
           <span>Appex <span class="brand-studio">Studio</span></span>
         </button>
 
@@ -71,17 +65,9 @@
     <!-- Panel de Notificaciones -->
     <div class="popover-panel" id="notifPanel" aria-label="Notificaciones de Appex">
       <div class="popover-head">
-        <strong>Avisos recientes</strong>
-        <button type="button" class="copy-mini" id="notifClearBtn">Marcar leídos</button>
+        <strong>Notificaciones</strong>
       </div>
-      <div class="notif-item">
-        <strong>Cupos abiertos · Entornos Digitales</strong>
-        <p>15/15 cupos disponibles en Básico ($5/mes), Profesional ($15/mes) y Empresarial ($45/mes) con primer mes gratis.</p>
-      </div>
-      <div class="notif-item">
-        <strong>Proyectos a medida · Mensual</strong>
-        <p>10/10 cupos abiertos para Web Pro, Tienda Exprés, Software a Medida y Modernización de plataformas.</p>
-      </div>
+      <p style="font-size:0.85rem;color:var(--muted);">Cargando avisos...</p>
     </div>
 
     <!-- Panel de Sesión / Perfil -->
@@ -98,12 +84,7 @@
     <aside class="mobile-drawer" id="mobileDrawer" aria-label="Menú móvil">
       <div class="drawer-head">
         <span class="brand">
-          <img class="brand-logo-img" src="assets/images/logo.png" alt="Logo Appex Studio" />
-          <span class="brand-mark brand-mark-fallback" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M12 3L20 19H16.2L12 10.2L7.8 19H4L12 3Z" fill="currentColor" />
-            </svg>
-          </span>
+          <img class="brand-logo-img" src="assets/images/logo.png?v=20261236" alt="Logo Appex Studio" />
           <span>Appex <span class="brand-studio">Studio</span></span>
         </span>
         <button type="button" class="icon-btn" id="drawerClose" aria-label="Cerrar menú">✕</button>
@@ -134,14 +115,12 @@
       <div class="container">
         <div class="footer-grid">
           <div>
-            <div class="brand" style="color:#fff; margin-bottom:12px;">
-              <img class="brand-logo-img" src="assets/images/logo.png" alt="Logo Appex Studio" />
-              <span class="brand-mark brand-mark-fallback" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                  <path d="M12 3L20 19H16.2L12 10.2L7.8 19H4L12 3Z" fill="currentColor" />
-                </svg>
-              </span>
-              <span>Appex <span class="brand-studio brand-studio-light">Studio</span></span>
+            <div class="footer-brand-wrap">
+              <img class="brand-logo-img brand-wordmark-img" src="assets/images/logo-wordmark-light.png?v=20261236" alt="Appex Studio — Developer Studio" />
+              <div class="brand brand-mark-fallback" style="color:#fff;">
+                <img class="brand-logo-img" src="assets/images/logo-light.png?v=20261236" alt="Logo Appex Studio" />
+                <span>Appex <span class="brand-studio brand-studio-light">Studio</span></span>
+              </div>
             </div>
             <p style="font-size:0.9rem; color:#cbd5e1; max-width:350px; line-height:1.58;">
               Agencia de desarrollo web y sistemas digitales ubicada en Los Puertos de Altagracia, Estado Zulia, Venezuela.
@@ -177,7 +156,8 @@
 
         <div class="footer-bottom">
           <span>© 2027 Appex Studio · Los Puertos de Altagracia, Zulia. Todos los derechos reservados.</span>
-          <span>Banco de Venezuela (0102) · Período de gracia unificado: 5 días calendario</span>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          </div>
         </div>
       </div>
     </footer>
@@ -212,7 +192,7 @@
       </div>
     </div>
 
-    <!-- Segundo Diálogo / Modal superpuesto (para reporte y comprobante sobre Pago Móvil) -->
+    <!-- Segundo Diálogo / Modal superpuesto (Datos de Pago Móvil con fondo desenfocado) -->
     <div class="modal-overlay modal-overlay-top" id="modalOverlay2" role="dialog" aria-modal="true">
       <div class="modal-box" id="modalBox2">
         <div class="modal-head">
@@ -227,10 +207,25 @@
       </div>
     </div>
 
+    <!-- Tercer Diálogo / Modal superpuesto (Formulario de banco emisor, referencia y comprobante) -->
+    <div class="modal-overlay modal-overlay-top2" id="modalOverlay3" role="dialog" aria-modal="true">
+      <div class="modal-box" id="modalBox3">
+        <div class="modal-head">
+          <div>
+            <h2 id="modalTitle3"></h2>
+            <p id="modalDesc3"></p>
+          </div>
+          <button type="button" class="icon-btn" id="modalClose3" aria-label="Cerrar ventana">✕</button>
+        </div>
+        <div class="modal-body" id="modalBody3"></div>
+        <div class="modal-foot hidden" id="modalFoot3"></div>
+      </div>
+    </div>
+
     <!-- Supabase JS v2 (CDN oficial) + Scripts puros -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
     <script src="js/config.js"></script>
     <script src="js/data.js"></script>
-    <script src="js/app.js?v=20261232"></script>
+    <script src="js/app.js?v=20261243"></script>
   </body>
 </html>
